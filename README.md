@@ -142,7 +142,7 @@ npm run test:coverage # Run with coverage report
 Tests cover:
 - Claude response parsing and fallback behavior
 - Safety floor on low-text OCR reads, and the cut-off ingredient-list gate
-- The gluten-free label-claim rule (prompt text + claim detection), plus a live eval against the real prompt and model — `web/tests/api/evals/`, opt-in with `RUN_LIVE_EVALS=1` and an `ANTHROPIC_API_KEY`, ~86 calls per run
+- The gluten-free label-claim rule (prompt text + claim detection), plus a live eval against the real prompt and model — `web/tests/api/evals/`, opt-in with `RUN_LIVE_EVALS=1` and an `ANTHROPIC_API_KEY`, 91 calls per run (346 for the `FULL=1` merge gate)
 - Analytics event properties (app version, model, capture metrics, label-claim presence)
 - The barcode missing-context marker and the recovery funnel endpoint (allowlist, size cap, rate cap, no product content)
 - Rate limiting logic
