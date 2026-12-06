@@ -152,11 +152,11 @@ ORDER BY scans DESC
   - Shallow `/api/health`: `services.fast_path` (`key`, `mode`) and `services.analysis_fallback` (`key`).
   - Deep `?deep=1` (needs the token): `analysis`, the direct ping, which decides `healthy` (the Vision key must also be present). `analysis_fallback` reports key presence only, not liveness; it makes no OpenRouter call.
   - Fallback-only `?deep=1&check=fallback` (same token): pings OpenRouter alone, answering 200 or 503 on the fallback by itself. Anthropic isn't called.
-  - **Uptime monitors** (UptimeRobot, keyword type, e-mail alerts, both live since 2026-09-29; an incident starts when the keyword is missing). **Target interval: 10 min each; dashboard change pending** (last documented setting: 5 min). The interval is configured in UptimeRobot, not in this repo:
+  - **Uptime monitors** (UptimeRobot, keyword type, e-mail alerts, both live since 2026-09-29; an incident starts when the keyword is missing). **Interval: 5 min each** (default retained by choice; no interval change pending). The interval is configured in UptimeRobot, not in this repo:
     - direct: `"analysis":{"status":"ok"` on `?deep=1`;
     - fallback: `"analysis_fallback":{"key":"configured","status":"ok"` on `?deep=1&check=fallback`.
 
-    After deployment and the dashboard interval change, each route gets ~144 scheduled pings/day; OpenRouter previously got ~576/day because both 5-minute monitors pinged it. Keep both monitors enabled: the direct check no longer tests fallback liveness.
+    Each route gets ~288 scheduled pings/day; OpenRouter previously got ~576/day because both 5-minute monitors pinged it. Removing the duplicate ping halves scheduled OpenRouter calls without changing either monitor's interval. Keep both monitors enabled: the direct check no longer tests fallback liveness.
 
     `web/tests/api/health.test.js` pins both strings. Change the JSON shape and you must change the monitors. The direct keyword names `analysis`, and the direct response no longer includes fallback liveness. Each monitor must use its own URL and keyword. UptimeRobot also marks a 503 as DOWN even when the keyword is present, which is why the fallback has its own URL rather than a second keyword on `?deep=1`.
   - The deep check doesn't ping Jev; its health is read from `jev_outcome`.

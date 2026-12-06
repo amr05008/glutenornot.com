@@ -65,9 +65,10 @@ different verdicts.
   when the fallback fires. The privacy policy names this (2026-09-29).
 - **Cost:** Bedrock and Vertex list Opus 4.8 at Anthropic's price, plus
   OpenRouter's credit fee. Only failures pay it, plus the fallback-only health
-  ping (1 output token per check). Target: every 10 minutes; dashboard change
-  pending (last documented setting: 5 minutes). The direct check no longer
-  duplicates the fallback ping; see `api/ENGINES.md`.
+  ping (1 output token per check, every 5 minutes: ~288 scheduled calls/day).
+  Both monitors retain their default 5-minute intervals by choice; no interval
+  change is pending. The direct check no longer duplicates the fallback ping,
+  halving scheduled OpenRouter calls; see `api/ENGINES.md`.
 - **Latency on fallback scans:** up to 20 s of failed direct attempts come
   first. A fast failure, like today's 503 in ~2 s ×3, adds ~7 s.
 - **Not covered:** the model itself down on every provider, or OpenRouter
