@@ -60,7 +60,7 @@ Every call returned `end_turn`: no errors, retries, refusals or truncations. All
 **Reading it against the go bar**
 
 - Speed: met. With fast mode the p50 falls 68% on barcode and 55% on photo, and the p90 falls 67% and 36%. Without fast mode, 5.5 is only 27% faster on barcode and 6% faster on photo, and its photo p90 is *worse* (5.8 s), because it thinks on the longer, messier real labels. **The speed comes from fast mode, not from the newer model.**
-- Verdicts: no false-safe, no `expect` failure, two softer verdicts. B8 follows the rule as written; IMG_6208 is the judgment call.
+- Verdicts: no false-safe and no `expect` failure on the 30 graded barcode cases. The 18 photos have no expected verdicts, so they were compared against 4.8 only (a shared mistake wouldn't show). There were two softer verdicts: B8 follows the rule as written; IMG_6208 is the judgment call.
 - Truncation: none. The most output seen was 662 tokens including thinking, under today's 2048/4096. Menus weren't probed (the longest replies; one menu scan in 30 days).
 - Cost: a fast call costs about 1.5× (barcode) to 1.8× (photo) a 4.8 call, whether or not the cache hits. Expect production spend to rise about 1.6×, which the prod workspace's spend cap has to cover.
 

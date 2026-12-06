@@ -7,6 +7,7 @@ import {
   CLAUDE_MODEL,
   CLAUDE_EFFORT,
   claudeSpeed,
+  normalizeClaudeSpeed,
   buildCachedContent,
   OPENROUTER_MODEL,
   OPENROUTER_API_URL,
@@ -43,6 +44,9 @@ describe('callClaude', () => {
     process.env.ANTHROPIC_API_KEY = 'test-key';
     // These pin the direct path; the fallback has its own block below.
     vi.stubEnv('OPENROUTER_API_KEY', '');
+    // Pin the default speed, so a CLAUDE_SPEED in the shell can't change these
+    // tests' request counts (PR #56 review).
+    vi.stubEnv('CLAUDE_SPEED', '');
   });
 
   afterEach(() => {
@@ -306,6 +310,7 @@ describe('callClaude OpenRouter fallback', () => {
   beforeEach(() => {
     process.env.ANTHROPIC_API_KEY = 'test-key';
     process.env.OPENROUTER_API_KEY = 'or-key';
+    vi.stubEnv('CLAUDE_SPEED', '');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
@@ -314,6 +319,7 @@ describe('callClaude OpenRouter fallback', () => {
     process.env.ANTHROPIC_API_KEY = ORIGINAL_KEY;
     if (ORIGINAL_OR_KEY === undefined) delete process.env.OPENROUTER_API_KEY;
     else process.env.OPENROUTER_API_KEY = ORIGINAL_OR_KEY;
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -528,8 +534,8 @@ describe('buildCachedContent', () => {
 
 describe('callClaude with block content', () => {
   const ORIGINAL_KEY = process.env.ANTHROPIC_API_KEY;
-  beforeEach(() => { process.env.ANTHROPIC_API_KEY = 'test-key'; });
-  afterEach(() => { process.env.ANTHROPIC_API_KEY = ORIGINAL_KEY; vi.restoreAllMocks(); });
+  beforeEach(() => { process.env.ANTHROPIC_API_KEY = 'test-key'; vi.stubEnv('CLAUDE_SPEED', ''); });
+  afterEach(() => { process.env.ANTHROPIC_API_KEY = ORIGINAL_KEY; vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it('sends an array of content blocks through unchanged as the user message', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(okWithText('ok'));
@@ -545,6 +551,11 @@ describe('callClaude with block content', () => {
 // Fast mode is an optimization: when it's refused, the scan runs at standard
 // speed instead of failing.
 describe('claudeSpeed', () => {
+  it('reads the environment it is given, not the shell (PR #56 review)', () => {
+    expect(claudeSpeed({})).toBe('fast');
+    expect(claudeSpeed({ CLAUDE_SPEED: 'standard' })).toBe('standard');
+  });
+
   it.each([
     [undefined, 'fast'],
     ['', 'fast'],
@@ -557,7 +568,7 @@ describe('claudeSpeed', () => {
     ['turbo', 'standard'],
     ['true', 'standard'],
   ])('reads CLAUDE_SPEED=%j as %s', (raw, expected) => {
-    expect(claudeSpeed(raw)).toBe(expected);
+    expect(normalizeClaudeSpeed(raw)).toBe(expected);
   });
 });
 
@@ -654,6 +665,86 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
     const fetchImpl = vi.fn().mockResolvedValue(failing(400, 'invalid_request_error'));
     await expect(callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast }))
       .rejects.toMatchObject({ kind: 'bad_request' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  // PR #56 review, round 1: the standard request used to wait for a next
+  // attempt, which the attempt cap or the deadline could rule out, losing the
+  // scan to a fast-only 400. It now goes out at once, inside the same attempt.
+  it('sends the standard request even when fast mode is refused on the last attempt', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(failing(503))
+      .mockResolvedValueOnce(failing(503))
+      .mockResolvedValueOnce(failing(400, 'invalid_request_error: speed is not supported'))
+      .mockResolvedValueOnce(okWithSpeed('ok', 'standard'));
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast });
+    expect(result).toEqual({ text: 'ok', via: 'anthropic', speed: 'standard' });
+    expect([0, 1, 2].map((i) => bodyOf(fetchImpl, i).speed)).toEqual(['fast', 'fast', 'fast']);
+    expect('speed' in bodyOf(fetchImpl, 3)).toBe(false);
+  });
+
+  it('sends the standard request even when the retry deadline has passed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(failing(400, 'invalid_request_error: speed is not supported'))
+      .mockResolvedValueOnce(okWithSpeed('ok', 'standard'));
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast, retryDeadlineMs: 0 });
+    expect(result.text).toBe('ok');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('only logs a standard retry that it sends', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(failing(429))
+      .mockResolvedValueOnce(okWithSpeed('ok', 'standard'));
+    await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast, maxRetries: 0 });
+    const retries = warnSpy.mock.calls.filter(([m]) => m === 'Claude fast mode refused; retrying at standard speed');
+    expect(retries).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a standard-speed 429 as an overload, then surfaces it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn().mockResolvedValue(failing(429));
+    await expect(callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast }))
+      .rejects.toMatchObject({ kind: 'overloaded', status: 429 });
+    // fast + standard at once, then two more standard attempts (the retry cap).
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect([1, 2, 3].every((i) => !('speed' in bodyOf(fetchImpl, i)))).toBe(true);
+  });
+
+  it('falls back to OpenRouter when standard speed is forbidden too (403 is auth)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-key');
+    const fetchImpl = vi.fn(async (url) => (String(url).includes('openrouter')
+      ? okWithText('via bedrock')
+      : failing(403, 'permission_error')));
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast });
+    expect(result).toEqual({ text: 'via bedrock', via: 'openrouter' });
+    expect(fetchImpl.mock.calls.map(([u]) => String(u).includes('openrouter'))).toEqual([false, false, true]);
+  });
+
+  it('falls back to OpenRouter after a fast 429 and standard-speed overloads', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-key');
+    let direct = 0;
+    const fetchImpl = vi.fn(async (url) => {
+      if (String(url).includes('openrouter')) return okWithText('via bedrock');
+      direct += 1;
+      return direct === 1 ? failing(429) : failing(503);
+    });
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast });
+    expect(result.via).toBe('openrouter');
+  });
+
+  it('surfaces auth when standard speed is forbidden too and no fallback is set', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn().mockResolvedValue(failing(403, 'permission_error'));
+    await expect(callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast }))
+      .rejects.toMatchObject({ kind: 'auth', status: 403 });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 

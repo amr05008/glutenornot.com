@@ -10,6 +10,8 @@
  * that sentence, not its meaning.
  */
 
+import { claudeSpeed } from '../../../../api/_utils.js';
+
 // Must match the sentence prescribed in api/analyze.js and api/barcode.js
 // ("end the explanation with this exact sentence"). Keep the three in sync.
 export const OATS_CAVEAT_SENTENCE =
@@ -30,4 +32,29 @@ const NEEDLE = normalize(OATS_CAVEAT_SENTENCE).replace(/\.$/, '');
 
 export function hasOatsCaveat(text) {
   return typeof text === 'string' && normalize(text).includes(NEEDLE);
+}
+
+/**
+ * Decision 010, PR #56 review: a live sample only counts toward the gate
+ * when it was answered the way production is configured to answer, by the
+ * direct route at the speed CLAUDE_SPEED selects. callClaude recovers from a
+ * refused fast request (standard speed) and from a failed direct call
+ * (OpenRouter, at a different effort), so without this check a FULL run made
+ * entirely of recovered answers could pass as a test of fast mode.
+ *
+ * `analyze(served)` is a path's analyzeWithClaude bound to its input; the
+ * returned sample carries `served: { via, speed }`.
+ */
+export async function sampleServed(analyze) {
+  const served = {};
+  const result = await analyze(served);
+  return { ...result, served: { via: served.via ?? null, speed: served.speed ?? null } };
+}
+
+export function servedAsConfigured(served, env = process.env) {
+  return served?.via === 'anthropic' && served?.speed === claudeSpeed(env);
+}
+
+export function servedLabel(served) {
+  return `${served?.via ?? '?'}/${served?.speed ?? '?'}`;
 }

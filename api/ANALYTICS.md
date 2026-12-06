@@ -24,11 +24,13 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
   attempts (up to 20 s), so split latency reads by `claude_via`.
 - `claude_speed` (both paths, whenever Claude served the verdict, since
   decision 010) — the speed that answered, read from the API's own `usage`
-  block: `fast` or `standard`. `standard` with `CLAUDE_SPEED` selecting fast
-  means a fast request was refused (fast mode's own 429, a 403 or a 400)
-  and retried without it. Absent when the reply didn't say (OpenRouter's usually
-  doesn't), on Jev-served scans, and before decision 010's deploy. Split
-  `claude_ms` reads by it.
+  block: `fast` or `standard`. It records the speed, not why: `standard`
+  also comes from the `CLAUDE_SPEED=standard` kill switch and from an
+  OpenRouter answer that reports one. Only on `claude_via = anthropic` scans
+  while fast is configured does `standard` point at a refused fast request
+  (its own 429, a 403 or a 400); the `Claude fast mode refused` log line
+  confirms it. Absent when the reply didn't say, on Jev-served scans, and
+  before decision 010's deploy. Split `claude_ms` reads by it.
 - `had_ingredient_data` (barcode only)
 - `image_kb`, `ocr_chars` (OCR only — capture metrics; counts only, never content)
 - `gf_claim_present` (OCR only) — boolean: the OCR text carried a gluten-free

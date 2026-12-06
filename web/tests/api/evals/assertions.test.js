@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { hasOatsCaveat, OATS_CAVEAT_SENTENCE } from './assertions.js';
-import { CLAUDE_PROMPT as OCR_PROMPT } from '../../../../api/analyze.js';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { hasOatsCaveat, OATS_CAVEAT_SENTENCE, sampleServed, servedAsConfigured, servedLabel } from './assertions.js';
+import { CLAUDE_PROMPT as OCR_PROMPT, analyzeWithClaude as analyzeOcr } from '../../../../api/analyze.js';
 import { CLAUDE_PROMPT as BARCODE_PROMPT } from '../../../../api/barcode.js';
 
 // Offline, always runs. The live runners' caveat assertion is an exact
@@ -37,5 +37,69 @@ describe('hasOatsCaveat', () => {
     undefined,
   ])('rejects: %s', (text) => {
     expect(hasOatsCaveat(text)).toBe(false);
+  });
+});
+
+// Decision 010, PR #56 review: the live gate counts a sample only when the
+// direct route answered it at the configured speed. Proven offline through the
+// real analyzeWithClaude + callClaude, with the API replies stubbed.
+describe('sampleServed / servedAsConfigured', () => {
+  const ANALYSIS = JSON.stringify({
+    mode: 'label', verdict: 'safe', flagged_ingredients: [], allergen_warnings: [],
+    explanation: 'No gluten ingredients.', confidence: 'high',
+  });
+  const reply = (usage) => ({ ok: true, status: 200, json: async () => ({ type: 'message', content: [{ type: 'text', text: ANALYSIS }], stop_reason: 'end_turn', usage }) });
+  const failing = (status, text = '') => ({ ok: false, status, text: async () => text, json: async () => ({}) });
+  const sample = () => sampleServed((served) => analyzeOcr('Ingredients: rice, salt.', served));
+
+  beforeEach(() => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+    vi.stubEnv('CLAUDE_SPEED', '');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('counts a direct answer at fast speed when fast is configured', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply({ speed: 'fast' })));
+    const r = await sample();
+    expect(r.verdict).toBe('safe');
+    expect(r.served).toEqual({ via: 'anthropic', speed: 'fast' });
+    expect(servedAsConfigured(r.served, {})).toBe(true);
+  });
+
+  it('does not count a fast request that was refused and answered at standard speed', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(failing(429))
+      .mockResolvedValueOnce(reply({ speed: 'standard' })));
+    const r = await sample();
+    expect(r.served).toEqual({ via: 'anthropic', speed: 'standard' });
+    expect(servedAsConfigured(r.served, {})).toBe(false);
+    expect(servedLabel(r.served)).toBe('anthropic/standard');
+  });
+
+  it('does not count an answer from the OpenRouter fallback', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-key');
+    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url).includes('openrouter') ? reply(undefined) : failing(401, 'invalid x-api-key'))));
+    const r = await sample();
+    expect(r.served.via).toBe('openrouter');
+    expect(servedAsConfigured(r.served, {})).toBe(false);
+  });
+
+  it('does not count an answer whose speed the API did not report', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(undefined)));
+    const r = await sample();
+    expect(r.served).toEqual({ via: 'anthropic', speed: null });
+    expect(servedAsConfigured(r.served, {})).toBe(false);
+  });
+
+  it('counts a standard-speed answer when standard is what is configured', () => {
+    expect(servedAsConfigured({ via: 'anthropic', speed: 'standard' }, { CLAUDE_SPEED: 'standard' })).toBe(true);
+    expect(servedAsConfigured({ via: 'anthropic', speed: 'fast' }, { CLAUDE_SPEED: 'standard' })).toBe(false);
   });
 });

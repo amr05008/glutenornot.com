@@ -11,6 +11,7 @@ import { analyzeWithClaude as analyzeOcr } from '../../../../api/analyze.js';
 import { analyzeWithClaude as analyzeBarcode, buildIngredientContext } from '../../../../api/barcode.js';
 import { CALIBRATION_CASES, BARCODE_CALIBRATION_CASES } from './calibration-cases.js';
 import { guardLiveRun, sampleRuns, LIVE_EVAL_STATE_DIR } from './guard.js';
+import { sampleServed, servedAsConfigured, servedLabel } from './assertions.js';
 
 const LIVE = process.env.RUN_LIVE_EVALS === '1';
 const FALLBACK_EXPLANATION = /Unable to fully analyze/;
@@ -35,10 +36,19 @@ function runner({ key, label, cases, analyze }) {
       if (!(c.expect in RUNS)) throw new Error(`${key} case ${c.id}: unknown expect "${c.expect}"`);
 
       it(`${c.id} expects ${c.expect}${c.reason ? ` (${c.reason})` : ''}: ${c.why}`, { timeout: 180_000 }, async ({ expect }) => {
-        const runs = await Promise.all(Array.from({ length: RUNS[c.expect] }, () => analyze(c)));
+        const runs = await Promise.all(Array.from({ length: RUNS[c.expect] }, () => sampleServed((served) => analyze(c, served))));
         const verdicts = runs.map((r) => r.verdict);
-        results.push({ id: c.id, expect: c.expect, verdicts, reasons: runs.map((r) => r.caution_reason ?? '-'), explanation: runs[0].explanation });
+        results.push({
+          id: c.id,
+          expect: c.expect,
+          verdicts,
+          reasons: runs.map((r) => r.caution_reason ?? '-'),
+          served: [...new Set(runs.map((r) => servedLabel(r.served)))].join(', '),
+          explanation: runs[0].explanation,
+        });
 
+        // Decision 010: only a sample the direct route answered at the configured speed counts.
+        for (const r of runs) expect(servedAsConfigured(r.served), `served ${servedLabel(r.served)}, not the configured direct route`).toBe(true);
         for (const r of runs) expect(r.explanation).not.toMatch(FALLBACK_EXPLANATION);
         expect(passes({ expect: c.expect, verdicts }), `verdicts: ${verdicts.join(', ')}`).toBe(true);
         if (c.reason) {
@@ -53,12 +63,12 @@ function runner({ key, label, cases, analyze }) {
       results.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
       const rows = results.map((r) => {
         const expl = String(r.explanation || '').replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 120);
-        return `| ${r.id} | ${r.expect} | ${r.verdicts.join(', ')} | ${r.reasons.join(', ')} | ${passes(r) ? 'PASS' : 'FAIL'} | ${expl} |`;
+        return `| ${r.id} | ${r.expect} | ${r.verdicts.join(', ')} | ${r.reasons.join(', ')} | ${r.served} | ${passes(r) ? 'PASS' : 'FAIL'} | ${expl} |`;
       });
-      console.log(['', `| ${label} | expect | verdicts | caution_reason | result | explanation (run 1) |`, '|---|---|---|---|---|---|', ...rows, ''].join('\n'));
+      console.log(['', `| ${label} | expect | verdicts | caution_reason | served | result | explanation (run 1) |`, '|---|---|---|---|---|---|---|', ...rows, ''].join('\n'));
     });
   });
 }
 
-runner({ key: 'calibration-ocr', label: 'calibration: photo path', cases: CALIBRATION_CASES, analyze: (c) => analyzeOcr(c.ocrText) });
-runner({ key: 'calibration-barcode', label: 'calibration: barcode path', cases: BARCODE_CALIBRATION_CASES, analyze: (c) => analyzeBarcode(buildIngredientContext(c.product)) });
+runner({ key: 'calibration-ocr', label: 'calibration: photo path', cases: CALIBRATION_CASES, analyze: (c, served) => analyzeOcr(c.ocrText, served) });
+runner({ key: 'calibration-barcode', label: 'calibration: barcode path', cases: BARCODE_CALIBRATION_CASES, analyze: (c, served) => analyzeBarcode(buildIngredientContext(c.product), served) });

@@ -86,7 +86,7 @@ This all happens inside `callClaude`, one scan at a time. There's no memory betw
 | any other 400 | `bad_request` | no (but see fast mode below) | **no**: our malformed request fails on any route |
 | any other non-OK status: the other 4xx (402, 408, 409, 413, 422, …), or a 3xx fetch didn't follow | `error` | no | **no** |
 
-- **Fast mode drops itself** (decision 010). When a fast request gets a 429 (fast mode has its own rate limit), a 403 (the org losing access) or a `bad_request` (fast mode withdrawn, as Opus 4.8's was on 2026-11-30), the call logs `Claude fast mode refused; retrying at standard speed`, and the next attempt goes without `speed`. That attempt is one of the 3 below. If it fails the same way, that error is handled as in the table. A 401 or a `credit` is never retried this way.
+- **Fast mode drops itself** (decision 010). When a fast request gets a 429 (fast mode has its own rate limit), a 403 (the org losing access) or a `bad_request` (fast mode withdrawn, as Opus 4.8's was on 2026-11-30), the call logs `Claude fast mode refused; retrying at standard speed` and sends the same request without `speed` at once, inside the same attempt. A refusal is an instant answer, so this adds a request, not a wait, and neither the attempt cap nor the retry deadline can skip it (the PR #56 review found a fast 400 on the last attempt losing the scan when it waited for a next attempt). The standard request's own failure is then handled as in the table: a 400 surfaces (our request), a 403 is `auth` (falls back), a 429 is `overloaded` (retried at standard, then falls back). A 401 or a `credit` is never retried this way.
 - **Retries** apply to `overloaded` only:
   - at most 3 attempts;
   - backoff of 400 ms, then 800 ms, plus up to 150 ms of jitter.
@@ -150,7 +150,7 @@ ORDER BY scans DESC
 - **No engine** means a barcode answered by code: no product, or no ingredient data.
 - **Failures:** `scan_failed` with `reason = claude_error` means both Claude routes failed (or the direct route failed with a kind that doesn't fall back).
 - **Jev's side:** `jev_outcome` / `jev_via` on `scan`, and the `engine_audit` events (`ANALYTICS.md`).
-- **Fast mode:** `claude_speed` on `scan` (`fast` or `standard`, from the API's own usage block). A `standard` while `CLAUDE_SPEED` selects fast means a fast request was refused and retried.
+- **Fast mode:** `claude_speed` on `scan` (`fast` or `standard`, from the API's own usage block). It isn't a retry counter: `standard` also comes from the kill switch, and from an OpenRouter answer that reports a speed. On `claude_via = anthropic` scans while `CLAUDE_SPEED` selects fast, a `standard` points at a refused fast request; confirm it with the `Claude fast mode refused` log line.
 - **Health:**
   - Shallow `/api/health`: `services.analysis.speed` (what `CLAUDE_SPEED` selects), `services.fast_path` (`key`, `mode`) and `services.analysis_fallback` (`key`).
   - Deep `?deep=1` (needs the token): `analysis`, the direct ping, which decides `healthy` (the Vision key must also be present). It sends a scan's effort and speed with `max_tokens: 1`; on Opus 5.5 one token sometimes comes back as no text, which this ping's 2xx rule allows. `analysis_fallback` reports key presence only, not liveness; it makes no OpenRouter call.

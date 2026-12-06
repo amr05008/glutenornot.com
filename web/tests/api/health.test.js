@@ -123,6 +123,8 @@ describe('checkFallback', () => {
     // Grill round 2: callClaude rejects a reply with no non-empty text block.
     ['no text block', { ok: true, status: 200, json: async () => ({ type: 'message', content: [] }) }],
     ['only an empty text block', { ok: true, status: 200, json: async () => ({ type: 'message', content: [{ type: 'text', text: '' }] }) }],
+    // PR #56 review: callClaude rejects a refusal even with text before it.
+    ['a refusal with text', { ok: true, status: 200, json: async () => ({ type: 'message', stop_reason: 'refusal', content: [{ type: 'text', text: 'ok' }] }) }],
   ])('reports a 200 with %s as an error', async (_label, response) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
     const result = await checkFallback('or-key');
@@ -461,6 +463,18 @@ describe('health handler', () => {
       expect(res.statusCode).toBe(503);
       expect(res.body.healthy).toBe(false);
       expect(res.body.services.analysis_fallback).toMatchObject({ key: 'configured', status: 'error', upstreamStatus: 402 });
+      expect(JSON.stringify(res.body)).not.toContain(FALLBACK_OK_KEYWORD);
+    });
+
+    it('answers 503, without the keyword, when the fallback refuses after writing text', async () => {
+      process.env.HEALTH_CHECK_TOKEN = 'secret';
+      process.env.OPENROUTER_API_KEY = 'or-key';
+      const refusal = { ok: true, status: 200, json: async () => ({ type: 'message', stop_reason: 'refusal', content: [{ type: 'text', text: 'ok' }] }) };
+      vi.stubGlobal('fetch', routed(() => ({ ok: true, status: 200 }), () => refusal));
+      const res = mockRes();
+      await handler({ method: 'GET', query: { deep: '1', check: 'fallback', token: 'secret' }, headers: {} }, res);
+      expect(res.statusCode).toBe(503);
+      expect(res.body.services.analysis_fallback).toMatchObject({ key: 'configured', status: 'error', upstreamStatus: 200 });
       expect(JSON.stringify(res.body)).not.toContain(FALLBACK_OK_KEYWORD);
     });
 

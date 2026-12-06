@@ -23,8 +23,8 @@
  *
  * Decision 006 (2026-09-23) added a third runner (calibration.live.test.js,
  * both paths): a FULL run of all three is 346 calls. On Opus 5.5 in fast mode
- * (decision 010) that's ≈ $6.20 with the prompt cached (≈ $25 uncached);
- * the single-sample default is 91 calls, ≈ $1.80.
+ * (decision 010) that's ≈ $6.20 with the prompt cached (≈ $30 if every call
+ * wrote the cache); the single-sample default is 91 calls, ≈ $1.80.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -64,13 +64,14 @@ export const WARMUP_CALLS = 1;
 export const FULL_RUN_COOLDOWN_MS = 60 * 60 * 1000;
 
 // Opus 5.5 list prices per million tokens (decision 010): fast mode is 2× the
-// standard price, cache reads included (assumed, not published separately).
-// The request shape is the 2026-12-06 probe's: a 7,125-token OCR prompt (the
-// barcode prompt is ~3,500, so this over-estimates that runner), ~300 tokens
-// of label, and ~300 out counting the thinking that low effort still does.
+// standard price, cache writes and reads included (assumed, not published
+// separately). A 5-minute cache write is 1.25× input. The request shape is the
+// 2026-12-06 probe's: a 7,125-token OCR prompt (the barcode prompt is ~3,500,
+// so this over-estimates that runner), ~300 tokens of label, and ~300 out
+// counting the thinking that low effort still does.
 const USD_PER_M = {
-  fast: { input: 8, output: 40, cacheRead: 0.4 },
-  standard: { input: 4, output: 20, cacheRead: 0.2 },
+  fast: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  standard: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
 };
 const TOKENS = { staticPrompt: 7100, dynamic: 300, output: 300 };
 
@@ -89,11 +90,15 @@ export function countCalls(cases, runs) {
   return cases.reduce((n, c) => n + (runs[c.expect] || 0), 0);
 }
 
+/**
+ * `cached`: the static prompt is a cache read. Otherwise the call writes the
+ * cache (the prompt carries a breakpoint, so a cold call pays the write rate,
+ * not plain input: PR #56 review).
+ */
 export function estimateUsd({ calls, cached, speed = 'fast' }) {
   const price = USD_PER_M[speed];
-  const inputUsd = cached
-    ? (TOKENS.staticPrompt * price.cacheRead + TOKENS.dynamic * price.input) / 1e6
-    : ((TOKENS.staticPrompt + TOKENS.dynamic) * price.input) / 1e6;
+  const staticUsd = TOKENS.staticPrompt * (cached ? price.cacheRead : price.cacheWrite);
+  const inputUsd = (staticUsd + TOKENS.dynamic * price.input) / 1e6;
   const outputUsd = (TOKENS.output * price.output) / 1e6;
   return calls * (inputUsd + outputUsd);
 }
@@ -151,14 +156,15 @@ export function guardLiveRun({ key, cases, stateDir, engine = 'opus', env = proc
     return recordIfFull({ key, stateDir, env, full, runs });
   }
   const calls = sampled + WARMUP_CALLS;
-  // The runners go through callClaude, so they run at the speed production runs.
-  const speed = claudeSpeed(env.CLAUDE_SPEED);
-  const uncached = estimateUsd({ calls, cached: false, speed });
-  // The warm-up is billed uncached (plus a 0.25× write premium, ignored here).
+  // The runners go through callClaude, so they run at the speed CLAUDE_SPEED
+  // selects. Read it from `env`, never the shell (PR #56 review).
+  const speed = claudeSpeed(env);
+  const allWrites = estimateUsd({ calls, cached: false, speed });
+  // The warm-up writes the cache; the sampled calls read it.
   const cached = estimateUsd({ calls: sampled, cached: true, speed }) + estimateUsd({ calls: WARMUP_CALLS, cached: false, speed });
   log(
     `[${key} live eval] ${cases.length} cases, ${mode}: ` +
-      `${calls} ${CLAUDE_MODEL} calls at ${speed} speed (incl. ${WARMUP_CALLS} cache warm-up) ≈ $${cached.toFixed(2)} with the prompt cached (≈ $${uncached.toFixed(2)} uncached; less under a -t filter)`
+      `${calls} ${CLAUDE_MODEL} calls at ${speed} speed (incl. ${WARMUP_CALLS} cache warm-up) ≈ $${cached.toFixed(2)} with the prompt cached (≈ $${allWrites.toFixed(2)} if every call writes the cache; less under a -t filter)`
   );
   return recordIfFull({ key, stateDir, env, full, runs });
 }

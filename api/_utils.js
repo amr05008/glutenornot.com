@@ -10,7 +10,8 @@ const RATE_LIMIT_WINDOW = 24 * 60 * 60 * 1000; // 24 hours in ms
 // Decision 010 (2026-12-06): Opus 5.5 in fast mode. Opus 5.5 always thinks
 // (it rejects `thinking: disabled`), so effort is the control; the API default
 // is `medium`, and `low` kept the probe's thinking short (mean 12 tokens on
-// barcode records, 92 on real labels) with no false-safe. Fast mode
+// barcode records, 92 on real labels), with no false-safe on the graded eval
+// cases (plans/opus-5-5-fast-probe-2026-12-06.md, decision 010). Fast mode
 // writes the reply up to 2.5× faster at 2× the price: the probe's p50 fell from
 // 2.9 s to 0.95 s on barcodes and 2.6 s to 1.2 s on photos.
 const CLAUDE_MODEL = 'claude-opus-5-5';
@@ -18,14 +19,19 @@ const CLAUDE_EFFORT = 'low';
 const CLAUDE_API_URL = 'https://api.anthropic.com/v1/messages';
 
 /**
- * The speed CLAUDE_SPEED selects: unset (or empty) means `fast`; `standard`
- * turns fast mode off, as a kill switch (env changes need a redeploy). Any
- * other value is read as `standard`: a typo should cost speed, never money.
+ * Read a CLAUDE_SPEED value: unset (or empty) means `fast`; `standard` turns
+ * fast mode off, as a kill switch (env changes need a redeploy). Any other
+ * value is read as `standard`: a typo should cost speed, never money. Pure.
  */
-function claudeSpeed(raw = process.env.CLAUDE_SPEED) {
+function normalizeClaudeSpeed(raw) {
   const v = String(raw ?? '').trim().toLowerCase();
   if (v === '' || v === 'fast') return 'fast';
   return 'standard';
+}
+
+/** The speed an environment's CLAUDE_SPEED selects (default: this process's). */
+function claudeSpeed(env = process.env) {
+  return normalizeClaudeSpeed(env.CLAUDE_SPEED);
 }
 
 /**
@@ -284,6 +290,17 @@ async function _callAnthropic(
   let lastError = null;
   const startedAt = Date.now();
   let speed = claudeSpeed();
+  const send = (s) => _requestText({
+    url: CLAUDE_API_URL,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+    },
+    body: { model: CLAUDE_MODEL, max_tokens: maxTokens, messages, ...claudeRequestFields(s) },
+    fetchImpl,
+    attemptTimeoutMs,
+  });
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (attempt > 0) {
@@ -299,33 +316,33 @@ async function _callAnthropic(
     }
 
     try {
-      return await _requestText({
-        url: CLAUDE_API_URL,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: { model: CLAUDE_MODEL, max_tokens: maxTokens, messages, ...claudeRequestFields(speed) },
-        fetchImpl,
-        attemptTimeoutMs,
-      });
+      return await send(speed);
     } catch (err) {
+      let failure = err;
       // Decision 010: fast mode is an optimization, never a reason a scan
       // fails. Its own rate limit (429), or a request the API won't take at
       // fast speed — a 400 (fast mode withdrawn, as it was from Opus 4.8 on
       // 2026-11-30) or a 403 (the org losing access) — drops it for the rest
-      // of this call. If the standard-speed attempt fails the same way, the
-      // request itself was the problem, and that error surfaces as usual.
+      // of this call, and the standard request goes out at once, inside this
+      // attempt. A refusal is an instant answer, so this adds a request, not a
+      // wait, and neither the attempt cap nor the retry deadline can skip it:
+      // the PR #56 review showed a fast 400 on the last attempt losing the
+      // scan when the retry waited for a next attempt that never came. What
+      // the standard request does is then handled as usual: a 400 there was
+      // our own request (no fallback), a 403 is `auth` (fallback), a 429 is
+      // `overloaded` (retried, then fallback).
       if (speed === 'fast' && (err.status === 429 || err.status === 403 || err.kind === 'bad_request')) {
         console.warn('Claude fast mode refused; retrying at standard speed', describeClaudeError(err));
         speed = 'standard';
-        lastError = err;
-        continue;
+        try {
+          return await send(speed);
+        } catch (standardError) {
+          failure = standardError;
+        }
       }
       // Only a transient failure is worth another attempt.
-      if (err.kind !== 'overloaded') throw err;
-      lastError = err;
+      if (failure.kind !== 'overloaded') throw failure;
+      lastError = failure;
     }
   }
 
@@ -494,6 +511,7 @@ export {
   CLAUDE_MODEL,
   CLAUDE_EFFORT,
   claudeSpeed,
+  normalizeClaudeSpeed,
   claudeRequestFields,
   OPENROUTER_MODEL,
   OPENROUTER_API_URL,

@@ -117,10 +117,11 @@ async function ping({ url, headers, model, extraBody = {}, requireMessage = fals
     }
 
     if (requireMessage) {
-      // The same acceptance rule as callClaude: a non-empty text block.
+      // The same acceptance rule as callClaude: a non-empty text block, and
+      // not a safety refusal (decision 010), whatever text came before it.
       const data = await response.json().catch(() => null);
       const blocks = Array.isArray(data?.content) ? data.content : [];
-      if (data?.type !== 'message' || !blocks.some((b) => b && b.type === 'text' && b.text)) {
+      if (data?.type !== 'message' || data.stop_reason === 'refusal' || !blocks.some((b) => b && b.type === 'text' && b.text)) {
         return {
           status: 'error',
           model,
