@@ -36,11 +36,11 @@ function runner({ key, label, cases, analyze }) {
       if (!(c.expect in RUNS)) throw new Error(`${key} case ${c.id}: unknown expect "${c.expect}"`);
 
       it(`${c.id} expects ${c.expect}${c.reason ? ` (${c.reason})` : ''}: ${c.why}`, { timeout: 180_000 }, async ({ expect }) => {
+        // The row exists before any call, so a sample that throws still prints as FAIL.
+        const row = startRow(results, { id: c.id, expect: c.expect, verdicts: [], reasons: [], served: '-', explanation: '' });
         const runs = await Promise.all(Array.from({ length: RUNS[c.expect] }, () => sampleServed((served) => analyze(c, served))));
         const verdicts = runs.map((r) => r.verdict);
-        const row = startRow(results, {
-          id: c.id,
-          expect: c.expect,
+        Object.assign(row, {
           verdicts,
           reasons: runs.map((r) => r.caution_reason ?? '-'),
           served: [...new Set(runs.map((r) => servedLabel(r.served)))].join(', '),

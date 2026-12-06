@@ -142,6 +142,19 @@ describe('startRow', () => {
     expect(results[0].result).toBe('FAIL');
   });
 
+  // Round 3: the runners create the row before the first call, so a sample
+  // that throws leaves its case ID in the table as FAIL.
+  it('keeps a case whose sample throws in the table, as FAIL', async () => {
+    const results = [];
+    const runCase = async () => {
+      const row = startRow(results, { id: 'X3', expect: 'safe', verdicts: [], served: '-' });
+      await Promise.all([sampleServed(async () => { throw new Error('CLAUDE_OVERLOADED'); })]);
+      row.result = 'PASS';
+    };
+    await expect(runCase()).rejects.toThrow('CLAUDE_OVERLOADED');
+    expect(results).toEqual([expect.objectContaining({ id: 'X3', result: 'FAIL' })]);
+  });
+
   it('records PASS only when the case ran to its end', () => {
     const results = [];
     const row = startRow(results, { id: 'X2' });

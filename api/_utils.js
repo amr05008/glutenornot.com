@@ -116,6 +116,22 @@ function _timeoutSignal(ms) {
 // the next attempt (at standard speed) or the fallback answers.
 const FAST_RESEND_MIN_MS = 5000;
 
+// A 400 that names fast mode: what the API answers when it won't take `speed`
+// (as `speed: fast` on Opus 4.8 does since 2026-11-30). Only this kind of 400
+// may count as transient without a standard-speed confirmation; any other 400
+// is our own request and never goes to the fallback.
+const FAST_SPEED_REJECTION = /\bspeed\b|fast[\s_-]?mode/i;
+function _isFastSpeedRejection(err) {
+  return err?.kind === 'bad_request' && FAST_SPEED_REJECTION.test(err.detail || '');
+}
+
+// Elapsed time for the retry deadline and the shared attempt budget: a
+// monotonic clock, so a wall-clock step can't stretch a budget (PR #56 review,
+// round 3). Whole milliseconds, as AbortSignal.timeout expects.
+function _monotonicNow() {
+  return Math.floor(performance.now());
+}
+
 function _truncate(str, max = 300) {
   if (typeof str !== 'string') return null;
   return str.length > max ? `${str.slice(0, max)}…` : str;
@@ -294,7 +310,7 @@ async function _callAnthropic(
     sleepImpl = _sleep,
     attemptTimeoutMs = CLAUDE_ATTEMPT_TIMEOUT_MS,
     retryDeadlineMs = CLAUDE_RETRY_DEADLINE_MS,
-    nowImpl = Date.now,
+    nowImpl = _monotonicNow,
     timeoutSignal = _timeoutSignal,
   } = {}
 ) {
@@ -359,10 +375,15 @@ async function _callAnthropic(
           } catch (standardError) {
             failure = standardError;
           }
-        } else {
+        } else if (_isFastSpeedRejection(err)) {
+          // No time to confirm at standard speed, but the 400 names fast mode,
+          // so it says nothing about the scan itself: transient.
           console.warn('Claude fast mode refused with too little of the attempt left; treating it as transient', { ...describeClaudeError(err), remainingMs });
           failure = new ClaudeError('overloaded', err.status, `fast mode refused late: ${err.detail ?? ''}`);
         }
+        // Otherwise the error keeps its own kind (PR #56 review, round 3): a
+        // 400 that doesn't name fast mode stays `bad_request` (never sent to
+        // the fallback), a 403 stays `auth`, a 429 is already `overloaded`.
       }
       // Only a transient failure is worth another attempt.
       if (failure.kind !== 'overloaded') throw failure;

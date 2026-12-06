@@ -432,14 +432,15 @@ describe('callClaude OpenRouter fallback', () => {
   });
 
   it('stops retrying Anthropic at the shorter deadline when a fallback is configured', async () => {
+    // The client's clock is monotonic and injectable (nowImpl), not Date.now.
     let now = 0;
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const nowImpl = () => now;
     const fetchImpl = vi.fn(async (url) => {
       if (url !== ANTHROPIC) return okWithText('fallback');
       now += CLAUDE_RETRY_DEADLINE_WITH_FALLBACK_MS; // each Anthropic attempt burns the whole budget
       return makeResponse({ ok: false, status: 503 });
     });
-    const result = await callClaude({ maxTokens: 8, content: 'hi' }, { fetchImpl, ...fast });
+    const result = await callClaude({ maxTokens: 8, content: 'hi' }, { fetchImpl, ...fast, nowImpl });
     expect(result.via).toBe('openrouter');
     expect(fetchImpl.mock.calls.filter(([url]) => url === ANTHROPIC)).toHaveLength(1);
   });
@@ -448,14 +449,14 @@ describe('callClaude OpenRouter fallback', () => {
   // attempt could launch up to ~1 s past it and break the stated bound.
   it('does not launch an Anthropic retry that the backoff pushed past the deadline', async () => {
     let now = 0;
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const nowImpl = () => now;
     const fetchImpl = vi.fn(async (url) => {
       if (url !== ANTHROPIC) return okWithText('fallback');
       now = CLAUDE_RETRY_DEADLINE_WITH_FALLBACK_MS - 1; // fails just inside the deadline
       return makeResponse({ ok: false, status: 503 });
     });
     const sleepImpl = async (ms) => { now += ms; };
-    const result = await callClaude({ maxTokens: 8, content: 'hi' }, { fetchImpl, baseDelayMs: 400, sleepImpl });
+    const result = await callClaude({ maxTokens: 8, content: 'hi' }, { fetchImpl, baseDelayMs: 400, sleepImpl, nowImpl });
     expect(result.via).toBe('openrouter');
     expect(fetchImpl.mock.calls.filter(([url]) => url === ANTHROPIC)).toHaveLength(1);
   });
@@ -769,6 +770,48 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
     // fast: the full 25 s; the standard resend: the 15 s left; the fallback: its own 25 s.
     expect(t.budgets).toEqual([25_000, 15_000, 25_000]);
     expect(t.now()).toBeLessThanOrEqual(70_000);
+  });
+
+  // PR #56 review, round 3: with no time to confirm at standard speed, only a
+  // 400 that names fast mode may count as transient. Everything else keeps
+  // its own kind, so a malformed request never reaches the fallback.
+  it.each([
+    ['a 400 naming speed', 400, 'invalid_request_error: speed is not supported', ['direct', 'openrouter'], null],
+    ['a 400 naming fast mode', 400, 'invalid_request_error: Fast mode is not available for this model', ['direct', 'openrouter'], null],
+    ['an unrelated 400', 400, 'invalid_request_error: messages: field required', ['direct'], 'bad_request'],
+    ['a 403', 403, 'permission_error: access to this model is denied', ['direct', 'openrouter'], null],
+  ])('late fast refusal with a fallback configured: %s', async (_label, status, detail, route, thrownKind) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-key');
+    const t = fakeTime();
+    const fetchImpl = vi.fn(async (url) => {
+      if (isOpenRouter(url)) return okWithText('via bedrock');
+      t.advance(22_000);
+      return failing(status, detail);
+    });
+    const call = callClaude({ maxTokens: 16, content: 'hi' }, {
+      fetchImpl, baseDelayMs: 0, sleepImpl: t.sleepImpl, nowImpl: t.now, timeoutSignal: t.timeoutSignal,
+    });
+    if (thrownKind) {
+      const err = await call.catch((e) => e);
+      expect(err).toMatchObject({ name: 'ClaudeError', kind: thrownKind });
+      // What the client sees: the non-retryable response, not "busy, try again".
+      expect(claudeErrorResponse(err).body.retryable).toBe(false);
+    } else {
+      expect((await call).via).toBe('openrouter');
+    }
+    expect(fetchImpl.mock.calls.map(([u]) => (isOpenRouter(u) ? 'openrouter' : 'direct'))).toEqual(route);
+  });
+
+  it('keeps a late fast 403 as auth when no fallback is set', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = fakeTime();
+    const fetchImpl = vi.fn(async () => { t.advance(22_000); return failing(403, 'permission_error'); });
+    await expect(callClaude({ maxTokens: 16, content: 'hi' }, {
+      fetchImpl, baseDelayMs: 0, sleepImpl: t.sleepImpl, nowImpl: t.now, timeoutSignal: t.timeoutSignal,
+    })).rejects.toMatchObject({ kind: 'auth', status: 403 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('treats a late fast 400 as transient, never as an unconfirmed bad request', async () => {

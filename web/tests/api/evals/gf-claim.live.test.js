@@ -73,13 +73,13 @@ describe.skipIf(!LIVE).concurrent('gf-claim live eval (real prompt, live Claude)
     if (!(c.expect in RUNS)) throw new Error(`gf-claim case #${c.id}: unknown expect "${c.expect}"`);
 
     it(`#${c.id} expects ${c.expect}: ${c.why}`, { timeout: 180_000 }, async ({ expect }) => {
+      // The row exists before any call, so a sample that throws still prints as FAIL.
+      const row = startRow(results, { id: c.id, expect: c.expect, verdicts: [], confidence: [], served: '-', explanation: '' });
       const runs = await Promise.all(
         Array.from({ length: RUNS[c.expect] }, () => sampleServed((served) => analyzeWithClaude(c.ocrText, served)))
       );
       const verdicts = runs.map((r) => r.verdict);
-      const row = startRow(results, {
-        id: c.id,
-        expect: c.expect,
+      Object.assign(row, {
         verdicts,
         confidence: runs.map((r) => r.confidence),
         served: [...new Set(runs.map((r) => servedLabel(r.served)))].join(', '),

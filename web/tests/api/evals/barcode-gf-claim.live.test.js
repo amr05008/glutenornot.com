@@ -52,13 +52,13 @@ describe.skipIf(!LIVE).concurrent('barcode gf-claim live eval (real prompt, live
     if (!context) throw new Error(`barcode gf-claim case ${c.id}: product builds no context`);
 
     it(`${c.id} expects ${c.expect}: ${c.why}`, { timeout: 180_000 }, async ({ expect }) => {
+      // The row exists before any call, so a sample that throws still prints as FAIL.
+      const row = startRow(results, { id: c.id, expect: c.expect, verdicts: [], confidence: [], served: '-', explanation: '' });
       const runs = await Promise.all(
         Array.from({ length: RUNS[c.expect] }, () => sampleServed((served) => analyzeWithClaude(context, served)))
       );
       const verdicts = runs.map((r) => r.verdict);
-      const row = startRow(results, {
-        id: c.id,
-        expect: c.expect,
+      Object.assign(row, {
         verdicts,
         confidence: runs.map((r) => r.confidence),
         served: [...new Set(runs.map((r) => servedLabel(r.served)))].join(', '),
