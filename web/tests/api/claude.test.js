@@ -588,6 +588,13 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
   const okWithSpeed = (text, speed) =>
     makeResponse({ ok: true, status: 200, json: { content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { speed } } });
   const failing = (status, text = '') => makeResponse({ ok: false, status, text });
+  // An API error body: the shape the Messages API answers a 4xx with.
+  const apiError = (message) => JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message } });
+  // The API's real rejection of `speed` on a model without fast mode: `speed:
+  // fast` sent to Opus 4.8, captured 2026-12-06 (request id dropped).
+  const REAL_SPEED_REJECTION = apiError(
+    "'claude-opus-4-8' does not support the `speed` parameter. This feature is only available on supported models."
+  );
 
   it('pins Opus 5.5 at low effort', () => {
     expect(CLAUDE_MODEL).toBe('claude-opus-5-5');
@@ -761,7 +768,7 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
       if (isOpenRouter(url)) { t.advance(20_000); return okWithText('via bedrock'); }
       const fastReq = JSON.parse(init.body).speed === 'fast';
       t.advance(fastReq ? 10_000 : 15_000);
-      return fastReq ? failing(400, 'invalid_request_error: speed') : failing(503);
+      return fastReq ? failing(400, REAL_SPEED_REJECTION) : failing(503);
     });
     const result = await callClaude({ maxTokens: 16, content: 'hi' }, {
       fetchImpl, baseDelayMs: 0, sleepImpl: t.sleepImpl, nowImpl: t.now, timeoutSignal: t.timeoutSignal,
@@ -776,9 +783,15 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
   // 400 that names fast mode may count as transient. Everything else keeps
   // its own kind, so a malformed request never reaches the fallback.
   it.each([
-    ['a 400 naming speed', 400, 'invalid_request_error: speed is not supported', ['direct', 'openrouter'], null],
-    ['a 400 naming fast mode', 400, 'invalid_request_error: Fast mode is not available for this model', ['direct', 'openrouter'], null],
-    ['an unrelated 400', 400, 'invalid_request_error: messages: field required', ['direct'], 'bad_request'],
+    // Positive: the API's real rejection, and wordings in the same family.
+    ['the real rejection of `speed`', 400, REAL_SPEED_REJECTION, ['direct', 'openrouter'], null],
+    ['a 400 naming fast mode', 400, apiError('Fast mode is not available for this model.'), ['direct', 'openrouter'], null],
+    ['a speed rejection past the 300-character log cut', 400, apiError(`${'x'.repeat(320)} The requested speed is not supported.`), ['direct', 'openrouter'], null],
+    ['a plain-text body', 400, 'speed is not supported', ['direct', 'openrouter'], null],
+    // Negative (PR #56 review, rounds 3–4): our own request, never the fallback.
+    ['an unrelated 400', 400, apiError('messages: field required'), ['direct'], 'bad_request'],
+    ['a 400 about the fast model', 400, apiError('max_tokens: exceeds the output limit of the fast model'), ['direct'], 'bad_request'],
+    ['a 400 validating the speed value', 400, apiError("speed: Input should be 'standard' or 'fast'"), ['direct'], 'bad_request'],
     ['a 403', 403, 'permission_error: access to this model is denied', ['direct', 'openrouter'], null],
   ])('late fast refusal with a fallback configured: %s', async (_label, status, detail, route, thrownKind) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -817,7 +830,7 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
   it('treats a late fast 400 as transient, never as an unconfirmed bad request', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const t = fakeTime();
-    const fetchImpl = vi.fn(async () => { t.advance(22_000); return failing(400, 'invalid_request_error: speed'); });
+    const fetchImpl = vi.fn(async () => { t.advance(22_000); return failing(400, REAL_SPEED_REJECTION); });
     await expect(callClaude({ maxTokens: 16, content: 'hi' }, {
       fetchImpl, maxRetries: 0, baseDelayMs: 0, sleepImpl: t.sleepImpl, nowImpl: t.now, timeoutSignal: t.timeoutSignal,
     })).rejects.toMatchObject({ kind: 'overloaded', status: 400 });
@@ -828,7 +841,7 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const t = fakeTime();
     const fetchImpl = vi.fn()
-      .mockImplementationOnce(async () => { t.advance(22_000); return failing(400, 'invalid_request_error: speed'); })
+      .mockImplementationOnce(async () => { t.advance(22_000); return failing(400, REAL_SPEED_REJECTION); })
       .mockImplementationOnce(async () => { t.advance(2_000); return okWithSpeed('ok', 'standard'); });
     const result = await callClaude({ maxTokens: 16, content: 'hi' }, {
       fetchImpl, baseDelayMs: 0, sleepImpl: t.sleepImpl, nowImpl: t.now, timeoutSignal: t.timeoutSignal,

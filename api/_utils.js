@@ -112,17 +112,37 @@ function _timeoutSignal(ms) {
 // attempt's 25 s budget (PR #56 review, round 2: separate budgets let a slow
 // refusal plus a slow resend run the worst case to ~95 s, past the documented
 // 70 s). A resend needs at least this much of the attempt left to be worth
-// sending; with less, the refusal counts as a transient failure instead, and
-// the next attempt (at standard speed) or the fallback answers.
+// sending. With less, there's no resend: a 400 that rejects fast mode itself
+// (_isFastSpeedRejection) counts as transient, so the next attempt (at
+// standard speed) or the fallback answers; every other error keeps its kind.
 const FAST_RESEND_MIN_MS = 5000;
 
-// A 400 that names fast mode: what the API answers when it won't take `speed`
-// (as `speed: fast` on Opus 4.8 does since 2026-11-30). Only this kind of 400
-// may count as transient without a standard-speed confirmation; any other 400
-// is our own request and never goes to the fallback.
-const FAST_SPEED_REJECTION = /\bspeed\b|fast[\s_-]?mode/i;
+// A 400 that rejects fast mode itself. The API's real wording, captured
+// 2026-12-06 from `speed: fast` on Opus 4.8 (withdrawn 2026-11-30):
+//   "'claude-opus-4-8' does not support the `speed` parameter. This feature
+//    is only available on supported models."
+// Read from the provider's full `error.message`, not the truncated log detail,
+// and it needs both the subject (the whole word `speed`, or "fast mode") and
+// refusal wording, so "the fast model" or a validation error about the value
+// doesn't count (PR #56 review, rounds 3–4). Only this kind of 400 may count as
+// transient without a standard-speed confirmation; any other 400 is our own
+// request and never goes to the fallback.
+const FAST_SPEED_SUBJECT = /\bspeed\b|\bfast mode\b/i;
+const FAST_SPEED_REFUSAL = /\b(?:does not support|do not support|not supported|unsupported|not available|only available|not enabled)\b/i;
+function _upstreamMessage(raw) {
+  try {
+    const message = JSON.parse(raw)?.error?.message;
+    if (typeof message === 'string') return message;
+  } catch {
+    // Not JSON: fall through to the raw body.
+  }
+  return typeof raw === 'string' ? raw : '';
+}
+
 function _isFastSpeedRejection(err) {
-  return err?.kind === 'bad_request' && FAST_SPEED_REJECTION.test(err.detail || '');
+  if (err?.kind !== 'bad_request') return false;
+  const message = err.upstreamMessage || '';
+  return FAST_SPEED_SUBJECT.test(message) && FAST_SPEED_REFUSAL.test(message);
 }
 
 // Elapsed time for the retry deadline and the shared attempt budget: a
@@ -223,14 +243,20 @@ async function _requestText({ url, headers, body, fetchImpl, attemptTimeoutMs, t
   }
 
   const status = response.status;
-  const detail = _truncate(await response.text().catch(() => ''));
+  const raw = await response.text().catch(() => '');
+  const detail = _truncate(raw);
 
   if (_isTransientStatus(status)) throw new ClaudeError('overloaded', status, detail);
   if (status === 401 || status === 403) throw new ClaudeError('auth', status, detail);
   if (status === 404) throw new ClaudeError('model_retired', status, detail);
   if (status === 400) {
     const kind = /credit balance|usage limits/i.test(detail || '') ? 'credit' : 'bad_request';
-    throw new ClaudeError(kind, status, detail);
+    const error = new ClaudeError(kind, status, detail);
+    // The provider's own message, in full (the detail above is cut to 300
+    // characters for logs): what _isFastSpeedRejection reads. A body that
+    // isn't the API's JSON error shape is used as it came.
+    error.upstreamMessage = _upstreamMessage(raw);
+    throw error;
   }
   throw new ClaudeError('error', status, detail);
 }
@@ -362,9 +388,10 @@ async function _callAnthropic(
       // nor the retry deadline can skip it (PR #56 review, round 1: a fast 400
       // on the last attempt lost the scan), and the attempt still ends when
       // it would have (round 2: a fresh budget pushed the worst case past
-      // 70 s). With too little left, the refusal is a transient failure: the
-      // next attempt, now at standard speed, or the fallback answers. A fast
-      // 400 never surfaces unless standard speed confirms it.
+      // 70 s). With too little left there's no resend: a 400 that rejects
+      // fast mode itself is transient (the next attempt, now at standard
+      // speed, or the fallback answers), and any other error keeps its own
+      // kind, so an unrelated 400 surfaces as `bad_request` (round 3).
       if (speed === 'fast' && (err.status === 429 || err.status === 403 || err.kind === 'bad_request')) {
         speed = 'standard';
         const remainingMs = attemptEndsAt - nowImpl();
@@ -376,8 +403,8 @@ async function _callAnthropic(
             failure = standardError;
           }
         } else if (_isFastSpeedRejection(err)) {
-          // No time to confirm at standard speed, but the 400 names fast mode,
-          // so it says nothing about the scan itself: transient.
+          // No time to confirm at standard speed, but the 400 rejects fast
+          // mode itself, so it says nothing about the scan: transient.
           console.warn('Claude fast mode refused with too little of the attempt left; treating it as transient', { ...describeClaudeError(err), remainingMs });
           failure = new ClaudeError('overloaded', err.status, `fast mode refused late: ${err.detail ?? ''}`);
         }
