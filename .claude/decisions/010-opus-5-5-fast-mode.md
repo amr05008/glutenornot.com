@@ -55,6 +55,10 @@ The same production request (`analyzeWithClaude`, the cached prompts) went to th
   ```
 
   Run it from the PR's worktree. Keep its tables' `served` column and Vitest's exit status with the results.
+- **FULL run, 2026-12-06, on `0e382e1`: PASS.** Vitest exited 0, with 222 of 222 tests passing.
+  - **Claude runners:** 87 of 87 cases, 342 scored samples, **0 false-safe**. Every sample was served `anthropic/fast`; none was recovered at standard speed or through OpenRouter.
+  - **Jev fast path:** 42 of 42 cases ok, 0 settled false-safe. It settled the same 20 of 107 samples as the 2026-09-24 and 2026-11-08 runs.
+  - Cost ≈ $6.20. The tables are on PR #56.
 
 ## Costs and risks
 
