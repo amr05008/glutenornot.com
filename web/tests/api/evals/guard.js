@@ -22,12 +22,14 @@
  *   - vitest watch mode is refused outright.
  *
  * Decision 006 (2026-09-23) added a third runner (calibration.live.test.js,
- * both paths): a FULL run of all three is now 346 calls ≈ $3.30 with the
- * prompt cached (≈ $12.50 uncached); the single-sample default is 91 calls.
+ * both paths): a FULL run of all three is 346 calls. On Opus 5.5 in fast mode
+ * (decision 010) that's ≈ $6.20 with the prompt cached (≈ $30 if every call
+ * wrote the cache); the single-sample default is 91 calls, ≈ $1.80.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { CLAUDE_MODEL, claudeSpeed } from '../../../../api/_utils.js';
 import { dirname, join, resolve } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -61,12 +63,17 @@ export const WARMUP_CALLS = 1;
 
 export const FULL_RUN_COOLDOWN_MS = 60 * 60 * 1000;
 
-// Opus 4.8 list prices (per million tokens) and the measured request shape
-// (Console logs + a live cache check, 2026-09-16): ~6.2K input of which
-// 6,080 tokens is the OCR CLAUDE_PROMPT (count_tokens; the barcode prompt is
-// 2,339, so this over-estimates that runner), ~200 output.
-const USD_PER_M = { input: 5, output: 25, cacheRead: 0.5 };
-const TOKENS = { staticPrompt: 6000, dynamic: 250, output: 200 };
+// Opus 5.5 list prices per million tokens (decision 010): fast mode is 2× the
+// standard price, cache writes and reads included (assumed, not published
+// separately). A 5-minute cache write is 1.25× input. The request shape is the
+// 2026-12-06 probe's: a 7,125-token OCR prompt (the barcode prompt is ~3,500,
+// so this over-estimates that runner), ~300 tokens of label, and ~300 out
+// counting the thinking that low effort still does.
+const USD_PER_M = {
+  fast: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  standard: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+};
+const TOKENS = { staticPrompt: 7100, dynamic: 300, output: 300 };
 
 // TypeSafe's Jev (decision 007): the barcode bake-off's estimate, ~$0.05 for
 // its ~1,100 calls (~900 tokens in, 200 out). A Jev runner makes no Anthropic
@@ -83,11 +90,16 @@ export function countCalls(cases, runs) {
   return cases.reduce((n, c) => n + (runs[c.expect] || 0), 0);
 }
 
-export function estimateUsd({ calls, cached }) {
-  const inputUsd = cached
-    ? (TOKENS.staticPrompt * USD_PER_M.cacheRead + TOKENS.dynamic * USD_PER_M.input) / 1e6
-    : ((TOKENS.staticPrompt + TOKENS.dynamic) * USD_PER_M.input) / 1e6;
-  const outputUsd = (TOKENS.output * USD_PER_M.output) / 1e6;
+/**
+ * `cached`: the static prompt is a cache read. Otherwise the call writes the
+ * cache (the prompt carries a breakpoint, so a cold call pays the write rate,
+ * not plain input: PR #56 review).
+ */
+export function estimateUsd({ calls, cached, speed = 'fast' }) {
+  const price = USD_PER_M[speed];
+  const staticUsd = TOKENS.staticPrompt * (cached ? price.cacheRead : price.cacheWrite);
+  const inputUsd = (staticUsd + TOKENS.dynamic * price.input) / 1e6;
+  const outputUsd = (TOKENS.output * price.output) / 1e6;
   return calls * (inputUsd + outputUsd);
 }
 
@@ -144,12 +156,26 @@ export function guardLiveRun({ key, cases, stateDir, engine = 'opus', env = proc
     return recordIfFull({ key, stateDir, env, full, runs });
   }
   const calls = sampled + WARMUP_CALLS;
-  const uncached = estimateUsd({ calls, cached: false });
-  // The warm-up is billed uncached (plus a 0.25× write premium, ignored here).
-  const cached = estimateUsd({ calls: sampled, cached: true }) + estimateUsd({ calls: WARMUP_CALLS, cached: false });
+  // A sample counts only if the direct route answered it (servedAsConfigured,
+  // assertions.js), so an OpenRouter answer can't count and shouldn't be paid
+  // for: live evals run with the fallback off (PR #56 review, Sol). With no
+  // key, callClaude uses its 45 s no-fallback retry deadline, not production's
+  // 20 s: this gate measures verdicts on the direct route, not production's
+  // availability behavior.
+  if (env.OPENROUTER_API_KEY) {
+    delete env.OPENROUTER_API_KEY;
+    log(`[${key} live eval] OPENROUTER_API_KEY cleared for this run: the fallback's answers can't count toward the gate.`);
+  }
+  // The runners go through callClaude, so they run at the speed CLAUDE_SPEED
+  // selects. Read it from `env`, never the shell (PR #56 review).
+  const speed = claudeSpeed(env);
+  const allWrites = estimateUsd({ calls, cached: false, speed });
+  // The warm-up writes the cache; the sampled calls read it.
+  const cached = estimateUsd({ calls: sampled, cached: true, speed }) + estimateUsd({ calls: WARMUP_CALLS, cached: false, speed });
   log(
     `[${key} live eval] ${cases.length} cases, ${mode}: ` +
-      `${calls} Opus 4.8 calls (incl. ${WARMUP_CALLS} cache warm-up) ≈ $${cached.toFixed(2)} with the prompt cached (≈ $${uncached.toFixed(2)} uncached; less under a -t filter)`
+      `${calls} ${CLAUDE_MODEL} calls at ${speed} speed (incl. ${WARMUP_CALLS} cache warm-up) ≈ $${cached.toFixed(2)} with the prompt cached (≈ $${allWrites.toFixed(2)} if every call writes the cache; less under a -t filter). ` +
+      `Planned calls only: retries, and a standard-speed resend after a refused fast request, are extra`
   );
   return recordIfFull({ key, stateDir, env, full, runs });
 }

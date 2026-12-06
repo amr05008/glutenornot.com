@@ -266,7 +266,7 @@ export default async function handler(req, res) {
     const claudeStart = Date.now();
     const served = {};
     const claude = analyzeWithClaude(ingredientContext, served).then(
-      (analysis) => ({ analysis, ms: Date.now() - claudeStart, via: served.via }),
+      (analysis) => ({ analysis, ms: Date.now() - claudeStart, via: served.via, speed: served.speed }),
       (error) => ({ error, ms: Date.now() - claudeStart })
     );
     const mode = jevMode();
@@ -348,6 +348,7 @@ export default async function handler(req, res) {
       engine: 'claude',
       model: CLAUDE_MODEL,
       claudeVia: c.via,
+      claudeSpeed: c.speed,
       mode: analysis.mode,
       verdict: analysis.verdict,
       confidence: analysis.confidence,
@@ -981,11 +982,14 @@ function buildIngredientContext(product) {
  * `via`: the route that answered (`anthropic` or `openrouter`, decision 008).
  */
 async function analyzeWithClaude(ingredientContext, served = {}) {
-  const { text, via } = await callClaude({
-    maxTokens: 2048, // headroom for the Opus 4.7+ tokenizer (~1–1.35× Sonnet 4.6 counts)
+  const { text, via, speed } = await callClaude({
+    // Thinking counts toward max_tokens on Opus 5.5 (decision 010); the
+    // 2026-12-06 probe's longest barcode reply was 412 tokens with its thinking.
+    maxTokens: 4096,
     content: buildCachedContent(CLAUDE_PROMPT, `### Product Data:\n${ingredientContext}`),
   });
   served.via = via;
+  served.speed = speed;
 
   return parseClaudeResponse(text);
 }

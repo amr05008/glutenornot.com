@@ -57,6 +57,17 @@ describe('buildScanProperties', () => {
     expect(buildScanProperties({ method: 'ocr', verdict: 'safe' })).not.toHaveProperty('claude_via');
   });
 
+  it('records the speed that answered the Claude call (decision 010)', () => {
+    expect(buildScanProperties({ method: 'ocr', verdict: 'safe', claudeSpeed: 'fast' }).claude_speed).toBe('fast');
+    expect(buildScanProperties({ method: 'barcode', verdict: 'safe', claudeSpeed: 'standard' }).claude_speed).toBe('standard');
+    expect(buildScanProperties({ method: 'ocr', verdict: 'safe' })).not.toHaveProperty('claude_speed');
+  });
+
+  it('drops a claude_speed that is not one of the two speeds', () => {
+    // It comes from the API's usage block: anything unexpected is not a fact we record.
+    expect(buildScanProperties({ method: 'ocr', verdict: 'safe', claudeSpeed: 'turbo' })).not.toHaveProperty('claude_speed');
+  });
+
   it('includes mode when provided', () => {
     const props = buildScanProperties({ method: 'ocr', mode: 'menu', verdict: 'caution' });
     expect(props.mode).toBe('menu');
@@ -397,10 +408,10 @@ describe('normalizeAppVersion', () => {
 describe('buildScanProperties (release attribution)', () => {
   it('includes app_version and model when provided', () => {
     const props = buildScanProperties({
-      method: 'ocr', verdict: 'safe', appVersion: '1.4.2', model: 'claude-opus-4-8',
+      method: 'ocr', verdict: 'safe', appVersion: '1.4.2', model: 'some-model-id',
     });
     expect(props.app_version).toBe('1.4.2');
-    expect(props.model).toBe('claude-opus-4-8');
+    expect(props.model).toBe('some-model-id');
   });
 
   it('omits both when absent, so old clients stay distinguishable', () => {

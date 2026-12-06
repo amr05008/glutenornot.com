@@ -12,6 +12,7 @@ import {
   FULL_RUN_COOLDOWN_MS,
   LIVE_EVAL_STATE_DIR,
 } from './guard.js';
+import { CLAUDE_MODEL } from '../../../../api/_utils.js';
 
 // Offline, always runs. The live runners consult this module before the
 // first API call (2026-09-16: nine unguarded runs at ~$4–5 each emptied the
@@ -38,17 +39,27 @@ describe('countCalls', () => {
 });
 
 describe('estimateUsd', () => {
-  it('prices an uncached Opus 4.8 call at ~6.25K in / ~200 out', () => {
-    // 6250 × $5/M + 200 × $25/M = $0.03125 + $0.005 = $0.03625
-    expect(estimateUsd({ calls: 1, cached: false })).toBeCloseTo(0.03625, 4);
+  // Decision 010: Opus 5.5, fast mode by default. Shape measured 2026-12-06:
+  // a 7,125-token OCR prompt, ~300 tokens of label, ~300 out incl. thinking.
+  it('prices a cold fast Opus 5.5 call at the cache-write rate', () => {
+    // The prompt carries a breakpoint, so a cold call writes it (PR #56 review):
+    // 7100 × $10/M + 300 × $8/M + 300 × $40/M = $0.071 + $0.0024 + $0.012 = $0.0854
+    // (the probe's real cold OCR call: $0.087).
+    expect(estimateUsd({ calls: 1, cached: false })).toBeCloseTo(0.0854, 4);
   });
-  it('is roughly 4× cheaper per call with the static prompt cached', () => {
-    // 6000 × $0.50/M + 250 × $5/M + 200 × $25/M = $0.00925 vs $0.03625 uncached
-    const uncached = estimateUsd({ calls: 100, cached: false });
+  it('is roughly 5× cheaper per call with the static prompt cached', () => {
+    // 7100 × $0.40/M + 300 × $8/M + 300 × $40/M = $0.01724 vs $0.0854 cold
+    const cold = estimateUsd({ calls: 100, cached: false });
     const cached = estimateUsd({ calls: 100, cached: true });
-    expect(cached).toBeCloseTo(0.925, 3);
-    expect(cached).toBeLessThan(uncached / 3.5);
-    expect(cached).toBeGreaterThan(uncached / 4.5);
+    expect(cached).toBeCloseTo(1.724, 3);
+    expect(cached).toBeLessThan(cold / 4.5);
+    expect(cached).toBeGreaterThan(cold / 5.5);
+  });
+  it('prices standard speed at half of fast', () => {
+    // cached: 7100 × $0.20/M + 300 × $4/M + 300 × $20/M = $0.00862
+    // cold:   7100 × $5/M + 300 × $4/M + 300 × $20/M = $0.0427
+    expect(estimateUsd({ calls: 1, cached: true, speed: 'standard' })).toBeCloseTo(0.00862, 5);
+    expect(estimateUsd({ calls: 1, cached: false, speed: 'standard' })).toBeCloseTo(0.0427, 4);
   });
 });
 
@@ -116,10 +127,37 @@ describe('guardLiveRun (what the runners call at collection)', () => {
     const runs = guardLiveRun({ key: 'gf-claim', cases: CASES, stateDir: tmpState(), env: {}, log: (l) => lines.push(l) });
     expect(runs).toEqual(sampleRuns({ full: false }));
     expect(lines).toHaveLength(1);
-    // 5 sampled + 1 cache warm-up; cached = 5 × $0.00925 + 1 × $0.03625, uncached = 6 × $0.03625
-    expect(lines[0]).toMatch(/6 Opus 4\.8 calls \(incl\. 1 cache warm-up\)/);
-    expect(lines[0]).toMatch(/\$0\.08 with the prompt cached \(≈ \$0\.22 uncached; less under a -t filter\)/);
+    // 5 sampled + 1 cache warm-up; cached = 5 × $0.01724 + 1 × $0.0854, all writes = 6 × $0.0854
+    expect(lines[0]).toMatch(new RegExp(`6 ${CLAUDE_MODEL} calls at fast speed \\(incl\\. 1 cache warm-up\\)`));
+    expect(lines[0]).toMatch(/\$0\.17 with the prompt cached \(≈ \$0\.51 if every call writes the cache; less under a -t filter\)/);
     expect(lines[0]).toMatch(/single sample/);
+    // PR #56 review, Sol: the estimate says what it doesn't cover.
+    expect(lines[0]).toMatch(/Planned calls only: retries, and a standard-speed resend after a refused fast request, are extra/);
+  });
+
+  // PR #56 review, Sol: an OpenRouter answer can't count toward the gate, so a
+  // Claude live run never pays for one.
+  it('clears OPENROUTER_API_KEY for a Claude runner, and says so', () => {
+    const lines = [];
+    const env = { OPENROUTER_API_KEY: 'or-evals-key' };
+    guardLiveRun({ key: 'gf-claim', cases: CASES, stateDir: tmpState(), env, log: (l) => lines.push(l) });
+    expect(env).not.toHaveProperty('OPENROUTER_API_KEY');
+    expect(lines[0]).toMatch(/OPENROUTER_API_KEY cleared for this run/);
+    expect(lines[0]).not.toContain('or-evals-key');
+  });
+
+  it('leaves OPENROUTER_API_KEY alone for the Jev runner, which never calls Claude', () => {
+    const env = { OPENROUTER_API_KEY: 'or-evals-key' };
+    guardLiveRun({ key: 'jev-fast-path', engine: 'jev', cases: CASES, stateDir: tmpState(), env, log: () => {} });
+    expect(env.OPENROUTER_API_KEY).toBe('or-evals-key');
+  });
+
+  it('prices the run at the speed CLAUDE_SPEED selects, as callClaude will send it', () => {
+    const lines = [];
+    guardLiveRun({ key: 'gf-claim', cases: CASES, stateDir: tmpState(), env: { CLAUDE_SPEED: 'standard' }, log: (l) => lines.push(l) });
+    // cached = 5 × $0.00862 + 1 × $0.0427, all writes = 6 × $0.0427
+    expect(lines[0]).toMatch(/at standard speed/);
+    expect(lines[0]).toMatch(/\$0\.09 with the prompt cached \(≈ \$0\.26 if every call writes the cache/);
   });
 
   it('prices a Jev runner as Jev calls: no Opus, no warm-up (decision 007)', () => {

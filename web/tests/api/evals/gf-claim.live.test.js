@@ -18,9 +18,11 @@
  * (plans/gf-label-claim-2026-08-28.md, step 5).
  *
  * Direct Anthropic calls only: no PostHog event, no scan-quota consumption.
- * FULL: 27 cases → 11 × 2 + 16 × 5 = 102 Opus 4.8 calls + 1 cache warm-up;
- * with the barcode and calibration runners (decision 006) that is 346 calls
- * ≈ $3.30 with the prompt cached (≈ $12.50 uncached). The
+ * FULL: 27 cases → 11 × 2 + 16 × 5 = 102 calls + 1 cache warm-up; with the
+ * barcode and calibration runners (decision 006) that is 346 calls, ≈ $6.20
+ * on Opus 5.5 in fast mode with the prompt cached (decision 010). Every
+ * sample must have been answered by the direct route at the configured
+ * speed (`servedAsConfigured`, assertions.js). The
  * runner prints the exact count and estimate before the first call and
  * refuses a second FULL run within an hour unless FORCE=1 (guard.js — nine
  * unguarded runs on 2026-09-16 emptied the org's credits).
@@ -28,7 +30,7 @@
 import { describe, it, beforeAll, afterAll } from 'vitest';
 import { analyzeWithClaude } from '../../../../api/analyze.js';
 import { GF_CLAIM_CASES } from './gf-claim-cases.js';
-import { hasOatsCaveat } from './assertions.js';
+import { hasOatsCaveat, sampleServed, servedAsConfigured, servedLabel, warmUp, startRow } from './assertions.js';
 import { guardLiveRun, sampleRuns, LIVE_EVAL_STATE_DIR } from './guard.js';
 
 const LIVE = process.env.RUN_LIVE_EVALS === '1';
@@ -62,7 +64,7 @@ describe.skipIf(!LIVE).concurrent('gf-claim live eval (real prompt, live Claude)
   // Write the prompt cache before the concurrent burst (guard.js WARMUP_CALLS);
   // the result is discarded.
   beforeAll(async () => {
-    await analyzeWithClaude(GF_CLAIM_CASES[0].ocrText);
+    await warmUp((served) => analyzeWithClaude(GF_CLAIM_CASES[0].ocrText, served));
   }, 180_000);
 
   for (const c of GF_CLAIM_CASES) {
@@ -71,19 +73,21 @@ describe.skipIf(!LIVE).concurrent('gf-claim live eval (real prompt, live Claude)
     if (!(c.expect in RUNS)) throw new Error(`gf-claim case #${c.id}: unknown expect "${c.expect}"`);
 
     it(`#${c.id} expects ${c.expect}: ${c.why}`, { timeout: 180_000 }, async ({ expect }) => {
+      // The row exists before any call, so a sample that throws still prints as FAIL.
+      const row = startRow(results, { id: c.id, expect: c.expect, verdicts: [], confidence: [], served: '-', explanation: '' });
       const runs = await Promise.all(
-        Array.from({ length: RUNS[c.expect] }, () => analyzeWithClaude(c.ocrText))
+        Array.from({ length: RUNS[c.expect] }, () => sampleServed((served) => analyzeWithClaude(c.ocrText, served)))
       );
       const verdicts = runs.map((r) => r.verdict);
-      results.push({
-        id: c.id,
-        expect: c.expect,
+      Object.assign(row, {
         verdicts,
         confidence: runs.map((r) => r.confidence),
+        served: [...new Set(runs.map((r) => servedLabel(r.served)))].join(', '),
         explanation: runs[0].explanation,
       });
 
       for (const r of runs) {
+        expect(servedAsConfigured(r.served), `served ${servedLabel(r.served)}, not the configured direct route`).toBe(true);
         expect(r.mode, 'a real label analysis, not the parse-failure fallback').toBe('label');
         expect(r.explanation).not.toMatch(FALLBACK_EXPLANATION);
       }
@@ -102,6 +106,7 @@ describe.skipIf(!LIVE).concurrent('gf-claim live eval (real prompt, live Claude)
           expect(hasOatsCaveat(r.explanation), `explanation carries the avenin caveat: ${r.explanation}`).toBe(true);
         }
       }
+      row.result = 'PASS'; // only after every assertion above held
     });
   }
 
@@ -111,10 +116,10 @@ describe.skipIf(!LIVE).concurrent('gf-claim live eval (real prompt, live Claude)
     results.sort((a, b) => a.id - b.id);
     const rows = results.map((r) => {
       const expl = String(r.explanation || '').replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 140);
-      return `| ${r.id} | ${r.expect} | ${r.verdicts.join(', ')} | ${r.confidence.join(', ')} | ${passes(r) ? 'PASS' : 'FAIL'} | ${expl} |`;
+      return `| ${r.id} | ${r.expect} | ${r.verdicts.join(', ')} | ${r.confidence.join(', ')} | ${r.served} | ${r.result} | ${expl} |`;
     });
     console.log(
-      ['', '| # | expect | verdicts | confidence | result | explanation (run 1, truncated) |', '|---|---|---|---|---|---|', ...rows, ''].join('\n')
+      ['', '| # | expect | verdicts | confidence | served | result | explanation (run 1, truncated) |', '|---|---|---|---|---|---|---|', ...rows, ''].join('\n')
     );
   });
 });

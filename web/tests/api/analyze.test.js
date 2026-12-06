@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { inspect } from 'node:util';
 
 // Replace the analytics senders with spies so handler tests can assert on what
 // gets tracked without ever talking to PostHog. Everything else stays real.
@@ -29,6 +30,7 @@ import handler, {
   _getRateLimitMap
 } from '../../../api/analyze.js';
 import { trackScan, trackScanFailure } from '../../../api/_analytics.js';
+import { CLAUDE_MODEL } from '../../../api/_utils.js';
 import fixtures from '../fixtures/claude-responses.json';
 import { GF_CLAIM_CASES } from './evals/gf-claim-cases.js';
 import { CALIBRATION_CASES } from './evals/calibration-cases.js';
@@ -1386,7 +1388,7 @@ describe('analyze handler analytics', () => {
     };
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url) => {
       if (String(url).includes('anthropic')) {
-        return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(analysis) }] }) };
+        return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(analysis) }], usage: { speed: 'fast' } }) };
       }
       return OCR_TEXT_FULL_LABEL;
     }));
@@ -1396,8 +1398,38 @@ describe('analyze handler analytics', () => {
       res,
     );
     expect(trackScan).toHaveBeenCalledWith(
-      expect.objectContaining({ appVersion: '1.4.2', model: 'claude-opus-4-8', claudeVia: 'anthropic' })
+      expect.objectContaining({ appVersion: '1.4.2', model: CLAUDE_MODEL, claudeVia: 'anthropic', claudeSpeed: 'fast' })
     );
+  });
+
+  // PR #56 review, Sol: the handler logs the whole error. A Claude 400 must
+  // reach the logs only as its 300-character detail, never the full provider
+  // text, which could quote the request (the privacy policy says ingredient
+  // text is discarded).
+  it('logs no provider text past the 300-character cut on a Claude 400', async () => {
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+    const SENTINEL = 'SENTINEL-PAST-THE-LOG-CUT';
+    const body = JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `${'x'.repeat(350)} ${SENTINEL}` } });
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url) => {
+      if (String(url).includes('anthropic')) return { ok: false, status: 400, text: async () => body, json: async () => JSON.parse(body) };
+      return OCR_TEXT_FULL_LABEL;
+    }));
+    const logged = [];
+    const spies = ['error', 'warn', 'log'].map((level) =>
+      vi.spyOn(console, level).mockImplementation((...args) => { logged.push(args.map((a) => inspect(a, { depth: 5 })).join(' ')); })
+    );
+    try {
+      const res = mockRes();
+      await handler({ method: 'POST', body: { image: 'A'.repeat(4096) }, headers: { 'x-client': 'ios' } }, res);
+      expect(res.statusCode).toBe(503);
+      expect(logged.join('\n')).toContain('Analysis error:');
+      expect(logged.join('\n')).not.toContain(SENTINEL);
+    } finally {
+      // Later tests must not inherit silenced consoles (PR #56 review, Sol round 2).
+      for (const spy of spies) spy.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('omits the app version when the client is too old to send it', async () => {

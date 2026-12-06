@@ -19,7 +19,7 @@
  * web/tests/api/health.test.js pins both strings.
  */
 
-import { CLAUDE_MODEL, OPENROUTER_MODEL, OPENROUTER_API_URL, OPENROUTER_PROVIDER } from './_utils.js';
+import { CLAUDE_MODEL, claudeSpeed, claudeRequestFields, OPENROUTER_MODEL, OPENROUTER_API_URL, OPENROUTER_PROVIDER } from './_utils.js';
 import { jevMode } from './_jev.js';
 
 /**
@@ -43,6 +43,11 @@ async function checkModel(apiKey) {
       'anthropic-version': '2023-06-01',
     },
     model: CLAUDE_MODEL,
+    // Decision 010: the effort and speed a scan sends, so a withdrawn fast
+    // mode or a rejected effort setting pages within one monitor interval.
+    // This ping keeps its 2xx rule, so max_tokens:1 is enough even when the
+    // one token produces no text.
+    extraBody: claudeRequestFields(claudeSpeed()),
   });
 }
 
@@ -67,10 +72,16 @@ async function checkFallback(apiKey) {
     // reply, which callClaude would reject. The direct ping keeps its 2xx
     // rule: it decides `healthy`, so a new rule there could page.
     requireMessage: true,
+    // Decision 010: at max_tokens:1, Opus 5.5 sometimes answers 200 with no
+    // text block (3 of 5 one-token pings, 2026-12-06), which the rule above
+    // rejects. A fixed one-word reply came back as text in 8 of 8 pings at a
+    // cap of 2–4 tokens; 8 leaves room and bills only what it writes.
+    content: 'Reply with only the word ok.',
+    maxTokens: 8,
   });
 }
 
-async function ping({ url, headers, model, extraBody = {}, requireMessage = false }) {
+async function ping({ url, headers, model, extraBody = {}, requireMessage = false, content = 'ping', maxTokens = 1 }) {
   const started = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), PING_TIMEOUT_MS);
@@ -80,8 +91,8 @@ async function ping({ url, headers, model, extraBody = {}, requireMessage = fals
       headers,
       body: JSON.stringify({
         model,
-        max_tokens: 1,
-        messages: [{ role: 'user', content: 'ping' }],
+        max_tokens: maxTokens,
+        messages: [{ role: 'user', content }],
         ...extraBody,
       }),
       signal: controller.signal,
@@ -106,10 +117,11 @@ async function ping({ url, headers, model, extraBody = {}, requireMessage = fals
     }
 
     if (requireMessage) {
-      // The same acceptance rule as callClaude: a non-empty text block.
+      // The same acceptance rule as callClaude: a non-empty text block, and
+      // not a safety refusal (decision 010), whatever text came before it.
       const data = await response.json().catch(() => null);
       const blocks = Array.isArray(data?.content) ? data.content : [];
-      if (data?.type !== 'message' || !blocks.some((b) => b && b.type === 'text' && b.text)) {
+      if (data?.type !== 'message' || data.stop_reason === 'refusal' || !blocks.some((b) => b && b.type === 'text' && b.text)) {
         return {
           status: 'error',
           model,
@@ -147,7 +159,10 @@ export default async function handler(req, res) {
     timestamp: new Date().toISOString(),
     services: {
       ocr: { status: hasVisionKey ? 'configured' : 'missing_key' },
-      analysis: { status: hasAnthropicKey ? 'configured' : 'missing_key' },
+      // `speed` is what CLAUDE_SPEED selects (decision 010), so the toggle can
+      // be checked here like JEV_MODE. It comes after `status`: the direct
+      // monitor's keyword is `"analysis":{"status":"ok"`.
+      analysis: { status: hasAnthropicKey ? 'configured' : 'missing_key', speed: claudeSpeed() },
       // Optional barcode-lookup fallback sources (Open Food Facts needs no key).
       // Reported for visibility only — they never affect `healthy`, so a missing
       // fallback key can't page the uptime monitor.
@@ -218,7 +233,7 @@ export default async function handler(req, res) {
     return res.status(503).json(health);
   }
 
-  health.services.analysis = await checkModel(process.env.ANTHROPIC_API_KEY);
+  health.services.analysis = { ...(await checkModel(process.env.ANTHROPIC_API_KEY)), speed: claudeSpeed() };
   health.healthy = health.services.analysis.status === 'ok' && hasVisionKey;
 
   return res.status(health.healthy ? 200 : 503).json(health);

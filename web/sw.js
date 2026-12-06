@@ -20,7 +20,9 @@
 //      the verdict legend in index.html describes decision 006.
 // v12: privacy policy discloses TypeSafe's Jev (barcode fast first check, ingredient
 //      text only), the engine/fast-path scan fields and the engine_audit event (decision 007).
-const CACHE_NAME = 'glutenornot-v14';
+// v15: privacy policy discloses claude_speed (whether the analysis ran in Claude's
+//      faster mode, decision 010).
+const CACHE_NAME = 'glutenornot-v15';
 
 // Files to cache for offline use
 const PRECACHE_FILES = [

@@ -7,7 +7,7 @@ Three engines can produce a verdict. This page covers:
 - what happens when any of them fails;
 - where to look when something breaks.
 
-Decision 007 explains why Jev exists, and decision 008 why the fallback exists. This page is how the two combine.
+Decision 007 explains why Jev exists, decision 008 why the fallback exists, and decision 010 why Claude is Opus 5.5 in fast mode. This page is how they combine.
 
 **Keep it current.** Update this page in the same PR as any change to:
 
@@ -20,12 +20,12 @@ Decision 007 explains why Jev exists, and decision 008 why the fallback exists. 
 
 | | Jev (fast path) | Claude, direct | Claude via OpenRouter (fallback) |
 |---|---|---|---|
-| **What** | TypeSafe `jev-1.13.0`: yes/no questions about an ingredient list, turned into a verdict by a code rule | Opus 4.8 on Anthropic's API (`CLAUDE_MODEL`) | **The same Opus 4.8** (`OPENROUTER_MODEL`), on Amazon Bedrock or Google Vertex |
+| **What** | TypeSafe `jev-1.13.0`: yes/no questions about an ingredient list, turned into a verdict by a code rule | Opus 5.5 on Anthropic's API (`CLAUDE_MODEL`), at effort `low`, in fast mode unless `CLAUDE_SPEED=standard` | **The same Opus 5.5** (`OPENROUTER_MODEL`), on Amazon Bedrock or Google Vertex, at the model's default effort and standard speed |
 | **Answers** | Only a clear `unsafe`, or in `full` mode a clear `safe`. Never `caution` | Every scan that reaches it | Only when the direct call fails |
 | **Scans** | Open Food Facts barcodes that pass the code gates | Photos and barcodes | Photos and barcodes |
 | **Code** | `api/_jev.js`, plus `fastPathGate` / `decideFastPath` / `runFastPath` in `api/barcode.js` | `callClaude` → `_callAnthropic` in `api/_utils.js` | `callClaude` in `api/_utils.js` |
-| **Config** | `TYPESAFE_API_KEY` + `JEV_MODE` | `ANTHROPIC_API_KEY` | `OPENROUTER_API_KEY` |
-| **Off switch** | `JEV_MODE=off`, then redeploy | none: it's the judge of record | remove the key, then redeploy |
+| **Config** | `TYPESAFE_API_KEY` + `JEV_MODE` | `ANTHROPIC_API_KEY` + `CLAUDE_SPEED` | `OPENROUTER_API_KEY` |
+| **Off switch** | `JEV_MODE=off`, then redeploy | none: it's the judge of record. `CLAUDE_SPEED=standard`, then redeploy, turns off fast mode only | remove the key, then redeploy |
 | **Budget** | 800 ms, no retries, in parallel with Claude | 25 s per attempt, retries on overload | one 25 s attempt |
 | **Data sent** | ingredient text only (the rule reads the product name on our server, for the meat-name check, and never sends it) | ingredient text; for a barcode, also the product name | same as direct |
 
@@ -82,10 +82,11 @@ This all happens inside `callClaude`, one scan at a time. There's no memory betw
 | 401 or 403, or no `ANTHROPIC_API_KEY` | `auth` | no | yes, at once |
 | 400 whose body says "credit balance" or "usage limits" | `credit` | no | yes, at once |
 | 404 | `model_retired` | no | yes, at once |
-| 200 with no non-empty text block | `empty` | no | yes, at once |
-| any other 400 | `bad_request` | no | **no**: our malformed request fails on any route |
+| 200 with no non-empty text block, or a safety refusal (`stop_reason: refusal`, whatever text came first; the category is in the log detail) | `empty` | no | yes, at once |
+| any other 400 | `bad_request` | no (but see fast mode below) | **no**: our malformed request fails on any route |
 | any other non-OK status: the other 4xx (402, 408, 409, 413, 422, …), or a 3xx fetch didn't follow | `error` | no | **no** |
 
+- **Fast mode drops itself** (decision 010). When a fast request gets a 429 (fast mode has its own rate limit), a 403 (the org losing access) or a `bad_request` (fast mode withdrawn, as Opus 4.8's was on 2026-11-30), the call sends the same request without `speed` at once, inside the same attempt and on **what's left of that attempt's 25 s**, logging `Claude fast mode refused; retrying at standard speed`. Neither the attempt cap nor the retry deadline can skip it: the PR #56 review found a fast 400 on the last attempt losing the scan when the retry waited for a next attempt. Because the resend shares the attempt's budget, the worst case below is unchanged; a fresh budget would have let a slow refusal plus a slow resend reach about 95 s (review round 2). If under 5 s of the attempt is left, there's no resend. Then only a 400 that rejects fast mode itself counts as `overloaded`, so the next attempt (now at standard speed) or the fallback answers. That means the provider's full `error.message` holds a refusal phrase that names `speed` or fast mode as the thing refused, such as the API's real wording, captured 2026-12-06 from Opus 4.8 ("does not support the `speed` parameter"). The phrases are in `api/_utils.js`. They are an allowlist of known forms: a rejection in other words reads as `bad_request`, so add a phrase, with a fixture, when the provider is seen using one. These don't count: "the fast model", a validation error about the value, or an unrelated refusal that happens to mention speed. The check runs where the body is read and keeps only a yes/no on the error, so the full provider text never reaches the logs (PR #56 review, Sol). Every other error keeps its own kind (review round 3): an unrelated 400 stays `bad_request` and never reaches the fallback, a 403 stays `auth`, and a 429 is `overloaded` anyway. The resend's own failure is handled as in the table: a 400 surfaces (our request), a 403 is `auth` (falls back), a 429 is `overloaded` (retried at standard, then falls back). A 401 or a `credit` is never retried this way.
 - **Retries** apply to `overloaded` only:
   - at most 3 attempts;
   - backoff of 400 ms, then 800 ms, plus up to 150 ms of jitter.
@@ -114,7 +115,7 @@ How long a scan waits before the fallback answers:
 ## Rules that keep this from becoming a mess
 
 1. **A Claude failure never widens what Jev serves.** Only `JEV_MODE` decides that. When Claude fails on both routes, a Jev verdict the mode doesn't serve is never promoted: the handler throws instead (`if (c.error) throw c.error`, `api/barcode.js`). Serving Jev during an outage would be a new decision, gated like decision 007's stages.
-2. **The fallback is the same model as the direct route.** A test pairs `OPENROUTER_MODEL` with `CLAUDE_MODEL`. A different model there would be a new engine:
+2. **The fallback is the same model as the direct route.** A test pairs `OPENROUTER_MODEL` with `CLAUDE_MODEL`. Since decision 010 it runs at the model's default effort (`medium`), not `low`, and at standard speed: the same weights, allowed to think more. It's slower, and the live evals don't run at that effort (decision 010 lists it as a known gap). A different model there would be a new engine:
    - it needs the full zero-false-safe eval gate;
    - it gets its own `engine` value, never `claude`;
    - its verdicts should be marked lower confidence.
@@ -125,7 +126,8 @@ How long a scan waits before the fallback answers:
 4. **The direct deep check pings only Anthropic.** Jev and the fallback report configuration only; neither is pinged or changes `healthy`. The fallback gets its own check, `?deep=1&check=fallback`, and its own monitor. This avoids duplicate OpenRouter pings while keeping each route's outage visible independently.
 5. **Every engine outside the judge of record can be switched off without a code change,** as in the off-switch row above. Changing `JEV_MODE` or either key takes effect only after a redeploy.
 6. **Each engine's data exposure is in the privacy policy.** Jev gets ingredient text only. Claude, by either route, gets ingredient text, plus the product name for a barcode. Nothing else goes to any of them. The fast path's own code may read more on our server: the meat-name check reads the product name. Sending anything new to TypeSafe would be a privacy-policy change first.
-7. **Bumping a model moves both Claude routes.** Change `CLAUDE_MODEL`, then `OPENROUTER_MODEL`; the pairing test fails until both match. Then check that the new slug has Bedrock or Vertex endpoints: `GET https://openrouter.ai/api/v1/models/<slug>/endpoints`. A new Jev pin needs a re-grade (decision 007).
+7. **Bumping a model moves both Claude routes.** Change `CLAUDE_MODEL`, then `OPENROUTER_MODEL`; the pairing test fails until both match. Then check that the new slug has Bedrock or Vertex endpoints: `GET https://openrouter.ai/api/v1/models/<slug>/endpoints`. A new Jev pin needs a re-grade (decision 007). For `anthropic/claude-opus-5.5` this was checked on 2026-12-06: pings with our `provider` block were answered by Amazon Bedrock.
+8. **Fast mode is an optimization, never a dependency** (decision 010). A refused fast request retries at standard speed, as described above, and `CLAUDE_SPEED=standard` turns it off. The direct deep check sends a scan's effort and speed, so a withdrawn fast mode shows up within one monitor interval.
 
 ## Reading it
 
@@ -148,10 +150,11 @@ ORDER BY scans DESC
 - **No engine** means a barcode answered by code: no product, or no ingredient data.
 - **Failures:** `scan_failed` with `reason = claude_error` means both Claude routes failed (or the direct route failed with a kind that doesn't fall back).
 - **Jev's side:** `jev_outcome` / `jev_via` on `scan`, and the `engine_audit` events (`ANALYTICS.md`).
+- **Fast mode:** `claude_speed` on `scan` (`fast` or `standard`, from the API's own usage block). It isn't a retry counter: `standard` also comes from the kill switch, and from an OpenRouter answer that reports a speed. On `claude_via = anthropic` scans while `CLAUDE_SPEED` selects fast, a `standard` points at a refused fast request; confirm it with the `Claude fast mode refused` log line.
 - **Health:**
-  - Shallow `/api/health`: `services.fast_path` (`key`, `mode`) and `services.analysis_fallback` (`key`).
-  - Deep `?deep=1` (needs the token): `analysis`, the direct ping, which decides `healthy` (the Vision key must also be present). `analysis_fallback` reports key presence only, not liveness; it makes no OpenRouter call.
-  - Fallback-only `?deep=1&check=fallback` (same token): pings OpenRouter alone, answering 200 or 503 on the fallback by itself. Anthropic isn't called.
+  - Shallow `/api/health`: `services.analysis.speed` (what `CLAUDE_SPEED` selects), `services.fast_path` (`key`, `mode`) and `services.analysis_fallback` (`key`).
+  - Deep `?deep=1` (needs the token): `analysis`, the direct ping, which decides `healthy` (the Vision key must also be present). It sends a scan's effort and speed with `max_tokens: 1`; on Opus 5.5 one token sometimes comes back as no text, which this ping's 2xx rule allows. `analysis_fallback` reports key presence only, not liveness; it makes no OpenRouter call.
+  - Fallback-only `?deep=1&check=fallback` (same token): pings OpenRouter alone, answering 200 or 503 on the fallback by itself. Anthropic isn't called. Its prompt is "Reply with only the word ok." with `max_tokens: 8`, because this check needs a text block and one token of Opus 5.5 often isn't one (decision 010).
   - **Uptime monitors** (UptimeRobot, keyword type, e-mail alerts, both live since 2026-09-29; an incident starts when the keyword is missing). **Interval: 5 min each** (default retained by choice; no interval change pending). The interval is configured in UptimeRobot, not in this repo:
     - direct: `"analysis":{"status":"ok"` on `?deep=1`;
     - fallback: `"analysis_fallback":{"key":"configured","status":"ok"` on `?deep=1&check=fallback`.

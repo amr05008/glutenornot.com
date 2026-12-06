@@ -27,6 +27,27 @@ describe('checkModel', () => {
     expect(typeof result.latencyMs).toBe('number');
   });
 
+  // Decision 010: the canary asks for what a scan asks for, so a withdrawn
+  // fast mode or a rejected effort setting pages within one monitor interval.
+  it('pings with production\'s effort and speed', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetchSpy);
+    vi.stubEnv('CLAUDE_SPEED', 'fast');
+    try {
+      await checkModel('key');
+      expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toMatchObject({
+        model: CLAUDE_MODEL, max_tokens: 1, output_config: { effort: 'low' }, speed: 'fast',
+      });
+      vi.stubEnv('CLAUDE_SPEED', 'standard');
+      await checkModel('key');
+      const body = JSON.parse(fetchSpy.mock.calls[1][1].body);
+      expect(body.output_config).toEqual({ effort: 'low' });
+      expect('speed' in body).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('flags a retired model (404) with the upstream status and error type', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false,
@@ -81,7 +102,16 @@ describe('checkFallback', () => {
     expect(url).toBe('https://openrouter.ai/api/v1/messages');
     expect(opts.headers.Authorization).toBe('Bearer or-key');
     const body = JSON.parse(opts.body);
-    expect(body).toMatchObject({ model: OPENROUTER_MODEL, max_tokens: 1, provider: OPENROUTER_PROVIDER });
+    // Decision 010: at max_tokens 1, Opus 5.5 sometimes answers 200 with no
+    // text block (seen through OpenRouter on Bedrock, 2026-12-06), which this
+    // check must reject. A fixed one-word reply came back as text 8 of 8 times
+    // at a cap of 2–4 tokens.
+    expect(body).toEqual({
+      model: OPENROUTER_MODEL,
+      max_tokens: 8,
+      messages: [{ role: 'user', content: 'Reply with only the word ok.' }],
+      provider: OPENROUTER_PROVIDER,
+    });
   });
 
   // Grill (PR #37): an aggregator can answer 200 with something that isn't a
@@ -93,6 +123,8 @@ describe('checkFallback', () => {
     // Grill round 2: callClaude rejects a reply with no non-empty text block.
     ['no text block', { ok: true, status: 200, json: async () => ({ type: 'message', content: [] }) }],
     ['only an empty text block', { ok: true, status: 200, json: async () => ({ type: 'message', content: [{ type: 'text', text: '' }] }) }],
+    // PR #56 review: callClaude rejects a refusal even with text before it.
+    ['a refusal with text', { ok: true, status: 200, json: async () => ({ type: 'message', stop_reason: 'refusal', content: [{ type: 'text', text: 'ok' }] }) }],
   ])('reports a 200 with %s as an error', async (_label, response) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
     const result = await checkFallback('or-key');
@@ -151,6 +183,32 @@ describe('health handler', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body.healthy).toBe(true);
     expect(res.body.services.analysis.status).toBe('configured');
+  });
+
+  it('reports the speed CLAUDE_SPEED selects, after the status the monitors match', async () => {
+    try {
+      vi.stubEnv('CLAUDE_SPEED', 'fast');
+      let res = mockRes();
+      await handler({ method: 'GET', query: {}, headers: {} }, res);
+      expect(res.body.services.analysis).toEqual({ status: 'configured', speed: 'fast' });
+
+      vi.stubEnv('CLAUDE_SPEED', 'standard');
+      res = mockRes();
+      await handler({ method: 'GET', query: {}, headers: {} }, res);
+      expect(res.body.services.analysis.speed).toBe('standard');
+
+      // Deep: the speed rides after the ping's status, so the keyword still matches.
+      vi.stubEnv('CLAUDE_SPEED', 'fast');
+      process.env.HEALTH_CHECK_TOKEN = 'tok';
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200 }));
+      res = mockRes();
+      await handler({ method: 'GET', query: { deep: '1', token: 'tok' }, headers: {} }, res);
+      expect(res.statusCode).toBe(200);
+      expect(JSON.stringify(res.body)).toContain(DIRECT_OK_KEYWORD);
+      expect(res.body.services.analysis).toMatchObject({ status: 'ok', model: CLAUDE_MODEL, speed: 'fast' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('shallow check returns 503 when a key is missing', async () => {
@@ -405,6 +463,18 @@ describe('health handler', () => {
       expect(res.statusCode).toBe(503);
       expect(res.body.healthy).toBe(false);
       expect(res.body.services.analysis_fallback).toMatchObject({ key: 'configured', status: 'error', upstreamStatus: 402 });
+      expect(JSON.stringify(res.body)).not.toContain(FALLBACK_OK_KEYWORD);
+    });
+
+    it('answers 503, without the keyword, when the fallback refuses after writing text', async () => {
+      process.env.HEALTH_CHECK_TOKEN = 'secret';
+      process.env.OPENROUTER_API_KEY = 'or-key';
+      const refusal = { ok: true, status: 200, json: async () => ({ type: 'message', stop_reason: 'refusal', content: [{ type: 'text', text: 'ok' }] }) };
+      vi.stubGlobal('fetch', routed(() => ({ ok: true, status: 200 }), () => refusal));
+      const res = mockRes();
+      await handler({ method: 'GET', query: { deep: '1', check: 'fallback', token: 'secret' }, headers: {} }, res);
+      expect(res.statusCode).toBe(503);
+      expect(res.body.services.analysis_fallback).toMatchObject({ key: 'configured', status: 'error', upstreamStatus: 200 });
       expect(JSON.stringify(res.body)).not.toContain(FALLBACK_OK_KEYWORD);
     });
 

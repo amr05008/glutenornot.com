@@ -22,6 +22,15 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
   Jev-served scans and on scans before 2026-09-29. A route, never content.
   Also on `claude_ms`: a fallback-served scan includes the failed direct
   attempts (up to 20 s), so split latency reads by `claude_via`.
+- `claude_speed` (both paths, whenever Claude served the verdict, since
+  decision 010) — the speed that answered, read from the API's own `usage`
+  block: `fast` or `standard`. It records the speed, not why: `standard`
+  also comes from the `CLAUDE_SPEED=standard` kill switch and from an
+  OpenRouter answer that reports one. Only on `claude_via = anthropic` scans
+  while fast is configured does `standard` point at a refused fast request
+  (its own 429, a 403 or a 400); the `Claude fast mode refused` log line
+  confirms it. Absent when the reply didn't say, on Jev-served scans, and
+  before decision 010's deploy. Split `claude_ms` reads by it.
 - `had_ingredient_data` (barcode only)
 - `image_kb`, `ocr_chars` (OCR only — capture metrics; counts only, never content)
 - `gf_claim_present` (OCR only) — boolean: the OCR text carried a gluten-free
@@ -115,7 +124,9 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
   or `jev-1.13.0` when `engine = jev`. Omitted when no model ran (barcode hit
   with no ingredient data). Makes a model swap attributable at the time it
   happens: `claude-opus-4-8` went out the same day as iOS 1.4.0 and confounded
-  that release's evaluation.
+  that release's evaluation. `claude-opus-5-5` (decision 010) replaced it with
+  a server deploy and no app release; split any `claude_ms`, verdict-share or
+  `caution_reason` read that spans that deploy by `model`.
 - `engine` (barcode only, decision 007) — whose verdict the user saw:
   `claude`, or `jev` when the fast path served it. Omitted on the
   no-ingredient-data caution (no engine ran) and on OCR scans.
