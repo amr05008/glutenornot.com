@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { hasOatsCaveat, OATS_CAVEAT_SENTENCE, sampleServed, servedAsConfigured, servedLabel } from './assertions.js';
+import { hasOatsCaveat, OATS_CAVEAT_SENTENCE, sampleServed, servedAsConfigured, servedLabel, warmUp, startRow } from './assertions.js';
 import { CLAUDE_PROMPT as OCR_PROMPT, analyzeWithClaude as analyzeOcr } from '../../../../api/analyze.js';
 import { CLAUDE_PROMPT as BARCODE_PROMPT } from '../../../../api/barcode.js';
 
@@ -101,5 +101,52 @@ describe('sampleServed / servedAsConfigured', () => {
   it('counts a standard-speed answer when standard is what is configured', () => {
     expect(servedAsConfigured({ via: 'anthropic', speed: 'standard' }, { CLAUDE_SPEED: 'standard' })).toBe(true);
     expect(servedAsConfigured({ via: 'anthropic', speed: 'fast' }, { CLAUDE_SPEED: 'standard' })).toBe(false);
+  });
+
+  // PR #56 review, round 2: a warm-up the configured route didn't answer stops
+  // the suite before its paid burst.
+  it('stops at a warm-up answered at standard speed while fast is configured', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(failing(403, 'permission_error'))
+      .mockResolvedValueOnce(reply({ speed: 'standard' })));
+    await expect(warmUp((served) => analyzeOcr('Ingredients: rice, salt.', served), {}))
+      .rejects.toThrow(/warm-up served anthropic\/standard, not anthropic\/fast: stopping before the paid samples/);
+  });
+
+  it('stops at a warm-up the fallback answered', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-key');
+    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url).includes('openrouter') ? reply(undefined) : failing(401, 'invalid x-api-key'))));
+    await expect(warmUp((served) => analyzeOcr('Ingredients: rice, salt.', served), {})).rejects.toThrow(/warm-up served openrouter/);
+  });
+
+  it('passes a warm-up answered as configured', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply({ speed: 'fast' })));
+    const w = await warmUp((served) => analyzeOcr('Ingredients: rice, salt.', served), {});
+    expect(w.served).toEqual({ via: 'anthropic', speed: 'fast' });
+  });
+});
+
+// PR #56 review, round 2: the printed table must agree with Vitest. A row is
+// FAIL until the runner marks it PASS after the case's last assertion.
+describe('startRow', () => {
+  it('keeps a correct verdict served by the wrong route at FAIL', async () => {
+    const results = [];
+    const runCase = () => {
+      const row = startRow(results, { id: 'X1', expect: 'safe', verdicts: ['safe'], served: 'anthropic/standard' });
+      // The runner's order: the route check, then the verdict, then PASS.
+      expect(servedAsConfigured({ via: 'anthropic', speed: 'standard' }, {}), 'served anthropic/standard').toBe(true);
+      row.result = 'PASS';
+    };
+    expect(runCase).toThrow();
+    expect(results).toHaveLength(1);
+    expect(results[0].result).toBe('FAIL');
+  });
+
+  it('records PASS only when the case ran to its end', () => {
+    const results = [];
+    const row = startRow(results, { id: 'X2' });
+    expect(row.result).toBe('FAIL');
+    row.result = 'PASS';
+    expect(results[0].result).toBe('PASS');
   });
 });

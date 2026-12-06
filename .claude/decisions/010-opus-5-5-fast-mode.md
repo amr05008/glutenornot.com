@@ -21,7 +21,7 @@
 1. `CLAUDE_MODEL = 'claude-opus-5-5'` and `OPENROUTER_MODEL = 'anthropic/claude-opus-5.5'`. The pairing test holds them together.
 2. Every direct call sends `output_config: { effort: 'low' }`. Opus 5.5 always thinks: it rejects `thinking: disabled`, and the API default effort is `medium`.
 3. Every direct call sends `speed: 'fast'`, unless `CLAUDE_SPEED=standard`.
-4. **Fast mode is an optimization, never a dependency.** A fast request refused with a 429 (fast mode's own rate limit), a 403 or a 400 is re-sent at standard speed at once, inside the same attempt, so neither the attempt cap nor the retry deadline can skip it (PR #56 review, round 1). The OpenRouter body never carries `speed` or `effort`: fast mode isn't offered on Bedrock or Vertex, so the fallback runs at the model's defaults.
+4. **Fast mode is an optimization, never a dependency.** A fast request refused with a 429 (fast mode's own rate limit), a 403 or a 400 is re-sent at standard speed at once, inside the same attempt, so neither the attempt cap nor the retry deadline can skip it (PR #56 review, round 1). The resend runs on what's left of that attempt's 25 s, so the documented 70 s worst case holds (round 2). With under 5 s left, the refusal counts as transient instead. The OpenRouter body never carries `speed` or `effort`: fast mode isn't offered on Bedrock or Vertex, so the fallback runs at the model's defaults.
 5. `max_tokens` covers thinking as well as the reply: 8192 on photos (a 31-dish menu wrote 2,276 tokens) and 4096 on barcodes (the longest was 412).
 6. A safety refusal (`stop_reason: refusal`) is `empty`, whatever text came before it, with the category in the error detail.
 7. **Health.** The direct deep ping sends a scan's effort and speed, so a withdrawn fast mode pages. The fallback ping becomes "Reply with only the word ok." with `max_tokens: 8`: one token of Opus 5.5 came back with no text block in 3 of 5 pings, and that check requires text. It also rejects a refusal, as a scan does.
@@ -42,13 +42,19 @@ The same production request (`analyzeWithClaude`, the cached prompts) went to th
 - **Verdicts** (PR #56 review: scoped to what was graded).
   - Barcode: the 30 cases carry an expected verdict, and all three setups passed 30 of 30, with **0 false-safe on those graded cases**.
   - Photo: the 18 real reads carry no expected verdict, so this is agreement with 4.8, not a grade (15 of 18 matched). A mistake both models share wouldn't show.
-  - The single-sample live evals on the PR branch graded 87 more cases (27 + 16 + 30 + 14): all passed, 0 false-safe. The FULL run is the gate.
+  - The single-sample live evals on the PR branch scored 87 samples: 57 photo cases not in the probe (27 + 30) and a repeat of the probe's 30 barcode cases. All passed, 0 false-safe. The FULL run is the gate.
 - **Where 5.5 differed from 4.8:**
   - **B8** (the package says "contains gluten" and only oats are listed): 4.8 said `unsafe`; 5.5 said `caution`/`conflict`, which is what the barcode prompt prescribes ("a 'Package states:' line saying gluten is present with no gluten grain listed").
   - **IMG_6207-top-cut and IMG_6211-side-cut**: 4.8 said `safe` on these cut-off lists; 5.5 said `caution`/`incomplete`. Decision 005's gate exists because models miss cuts, and 5.5 caught them itself.
   - **IMG_6208**: two products in one photo, a fig bar listing whole wheat flour and "CONTAINS WHEAT" beside a gluten-free product. 4.8 said `unsafe`; 5.5 said `caution`. That's not a false safe, but it is softer on a photo where wheat is visible. **Open for Aaron at review.**
 - **Menus**: a 31-dish English menu took 6.9 s in fast mode against 23.2 s on 4.8 (2,276 vs 2,220 tokens, no thinking), and a 25-dish Spanish one 6.6 s against 23.6 s. On 4.8 a long menu runs within 2 s of the 25 s per-attempt timeout. **Only duration, the overall verdict and the item count were checked.** Whether each dish got the right badge (a wheat dish never `safe`) is **unverified on 5.5**, and no eval grades menus at item level. That matters because menus with dishes skip the ingredient-list gate. Menus are rare (1 scan in the 30 days to 2026-12-06).
-- **The merge gate is the FULL live eval run with zero false-safe** (decisions 003, 004, 006), on this branch, at fast speed. Results are in the PR.
+- **The merge gate is the FULL live eval run with zero false-safe** (decisions 003, 004, 006), on this branch, at fast speed. Results are in the PR. Because the gate proves whatever speed the eval process selects, the command pins it (PR #56 review, round 2), so a kill switch or typo in the shell can't turn it into a standard-speed run:
+
+  ```
+  CLAUDE_SPEED=fast FULL=1 RUN_LIVE_EVALS=1 node --env-file=/Users/aaronroy/repos/glutenornot.com/.env /Users/aaronroy/repos/glutenornot.com/node_modules/vitest/vitest.mjs run --root web tests/api/evals
+  ```
+
+  Run it from the PR's worktree. Keep its tables' `served` column and Vitest's exit status with the results.
 
 ## Costs and risks
 

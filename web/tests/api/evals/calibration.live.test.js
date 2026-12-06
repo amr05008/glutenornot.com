@@ -11,7 +11,7 @@ import { analyzeWithClaude as analyzeOcr } from '../../../../api/analyze.js';
 import { analyzeWithClaude as analyzeBarcode, buildIngredientContext } from '../../../../api/barcode.js';
 import { CALIBRATION_CASES, BARCODE_CALIBRATION_CASES } from './calibration-cases.js';
 import { guardLiveRun, sampleRuns, LIVE_EVAL_STATE_DIR } from './guard.js';
-import { sampleServed, servedAsConfigured, servedLabel } from './assertions.js';
+import { sampleServed, servedAsConfigured, servedLabel, warmUp, startRow } from './assertions.js';
 
 const LIVE = process.env.RUN_LIVE_EVALS === '1';
 const FALLBACK_EXPLANATION = /Unable to fully analyze/;
@@ -29,7 +29,7 @@ function runner({ key, label, cases, analyze }) {
 
   describe.skipIf(!LIVE).concurrent(`${label} (real prompt, live Claude)`, () => {
     beforeAll(async () => {
-      await analyze(cases[0]);
+      await warmUp((served) => analyze(cases[0], served));
     }, 180_000);
 
     for (const c of cases) {
@@ -38,7 +38,7 @@ function runner({ key, label, cases, analyze }) {
       it(`${c.id} expects ${c.expect}${c.reason ? ` (${c.reason})` : ''}: ${c.why}`, { timeout: 180_000 }, async ({ expect }) => {
         const runs = await Promise.all(Array.from({ length: RUNS[c.expect] }, () => sampleServed((served) => analyze(c, served))));
         const verdicts = runs.map((r) => r.verdict);
-        results.push({
+        const row = startRow(results, {
           id: c.id,
           expect: c.expect,
           verdicts,
@@ -56,6 +56,7 @@ function runner({ key, label, cases, analyze }) {
             if (r.verdict === 'caution') expect(r.caution_reason, `caution_reason: ${r.explanation}`).toBe(c.reason);
           }
         }
+        row.result = 'PASS'; // only after every assertion above held
       });
     }
 
@@ -63,7 +64,7 @@ function runner({ key, label, cases, analyze }) {
       results.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
       const rows = results.map((r) => {
         const expl = String(r.explanation || '').replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 120);
-        return `| ${r.id} | ${r.expect} | ${r.verdicts.join(', ')} | ${r.reasons.join(', ')} | ${r.served} | ${passes(r) ? 'PASS' : 'FAIL'} | ${expl} |`;
+        return `| ${r.id} | ${r.expect} | ${r.verdicts.join(', ')} | ${r.reasons.join(', ')} | ${r.served} | ${r.result} | ${expl} |`;
       });
       console.log(['', `| ${label} | expect | verdicts | caution_reason | served | result | explanation (run 1) |`, '|---|---|---|---|---|---|---|', ...rows, ''].join('\n'));
     });

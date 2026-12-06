@@ -30,7 +30,7 @@
 import { describe, it, beforeAll, afterAll } from 'vitest';
 import { analyzeWithClaude } from '../../../../api/analyze.js';
 import { GF_CLAIM_CASES } from './gf-claim-cases.js';
-import { hasOatsCaveat, sampleServed, servedAsConfigured, servedLabel } from './assertions.js';
+import { hasOatsCaveat, sampleServed, servedAsConfigured, servedLabel, warmUp, startRow } from './assertions.js';
 import { guardLiveRun, sampleRuns, LIVE_EVAL_STATE_DIR } from './guard.js';
 
 const LIVE = process.env.RUN_LIVE_EVALS === '1';
@@ -64,7 +64,7 @@ describe.skipIf(!LIVE).concurrent('gf-claim live eval (real prompt, live Claude)
   // Write the prompt cache before the concurrent burst (guard.js WARMUP_CALLS);
   // the result is discarded.
   beforeAll(async () => {
-    await analyzeWithClaude(GF_CLAIM_CASES[0].ocrText);
+    await warmUp((served) => analyzeWithClaude(GF_CLAIM_CASES[0].ocrText, served));
   }, 180_000);
 
   for (const c of GF_CLAIM_CASES) {
@@ -77,7 +77,7 @@ describe.skipIf(!LIVE).concurrent('gf-claim live eval (real prompt, live Claude)
         Array.from({ length: RUNS[c.expect] }, () => sampleServed((served) => analyzeWithClaude(c.ocrText, served)))
       );
       const verdicts = runs.map((r) => r.verdict);
-      results.push({
+      const row = startRow(results, {
         id: c.id,
         expect: c.expect,
         verdicts,
@@ -106,6 +106,7 @@ describe.skipIf(!LIVE).concurrent('gf-claim live eval (real prompt, live Claude)
           expect(hasOatsCaveat(r.explanation), `explanation carries the avenin caveat: ${r.explanation}`).toBe(true);
         }
       }
+      row.result = 'PASS'; // only after every assertion above held
     });
   }
 
@@ -115,7 +116,7 @@ describe.skipIf(!LIVE).concurrent('gf-claim live eval (real prompt, live Claude)
     results.sort((a, b) => a.id - b.id);
     const rows = results.map((r) => {
       const expl = String(r.explanation || '').replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 140);
-      return `| ${r.id} | ${r.expect} | ${r.verdicts.join(', ')} | ${r.confidence.join(', ')} | ${r.served} | ${passes(r) ? 'PASS' : 'FAIL'} | ${expl} |`;
+      return `| ${r.id} | ${r.expect} | ${r.verdicts.join(', ')} | ${r.confidence.join(', ')} | ${r.served} | ${r.result} | ${expl} |`;
     });
     console.log(
       ['', '| # | expect | verdicts | confidence | served | result | explanation (run 1, truncated) |', '|---|---|---|---|---|---|---|', ...rows, ''].join('\n')

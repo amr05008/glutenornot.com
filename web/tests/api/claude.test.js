@@ -715,6 +715,85 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
     expect([1, 2, 3].every((i) => !('speed' in bodyOf(fetchImpl, i)))).toBe(true);
   });
 
+  // PR #56 review, round 2: the resend gets what's left of the attempt's budget,
+  // not a fresh 25 s, so the documented 70 s worst case still holds. A fake
+  // clock drives every timing below; `budgets` records each request's timeout.
+  function fakeTime() {
+    let now = 0;
+    const budgets = [];
+    return {
+      now: () => now,
+      advance: (ms) => { now += ms; },
+      budgets,
+      timeoutSignal: (ms) => { budgets.push(ms); return new AbortController().signal; },
+      sleepImpl: async () => { now += 400; },
+    };
+  }
+  const isOpenRouter = (url) => String(url).includes('openrouter');
+
+  it('keeps the reviewer\'s slow-429 sequence inside the 70 s worst case', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-key');
+    const t = fakeTime();
+    const direct = [[19_500, 503], [24_900, 429]];
+    const fetchImpl = vi.fn(async (url) => {
+      if (isOpenRouter(url)) { t.advance(24_900); return okWithText('via bedrock'); }
+      const [ms, status] = direct.shift();
+      t.advance(ms);
+      return failing(status);
+    });
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, {
+      fetchImpl, baseDelayMs: 0, sleepImpl: t.sleepImpl, nowImpl: t.now, timeoutSignal: t.timeoutSignal,
+    });
+    expect(result.via).toBe('openrouter');
+    // The 429 left 0.1 s of its attempt: no standard resend, straight to the fallback.
+    expect(fetchImpl.mock.calls.map(([u]) => isOpenRouter(u))).toEqual([false, false, true]);
+    expect(t.now()).toBeLessThanOrEqual(70_000);
+  });
+
+  it('gives the standard resend only what is left of the attempt', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-key');
+    const t = fakeTime();
+    const fetchImpl = vi.fn(async (url, init) => {
+      if (isOpenRouter(url)) { t.advance(20_000); return okWithText('via bedrock'); }
+      const fastReq = JSON.parse(init.body).speed === 'fast';
+      t.advance(fastReq ? 10_000 : 15_000);
+      return fastReq ? failing(400, 'invalid_request_error: speed') : failing(503);
+    });
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, {
+      fetchImpl, baseDelayMs: 0, sleepImpl: t.sleepImpl, nowImpl: t.now, timeoutSignal: t.timeoutSignal,
+    });
+    expect(result.via).toBe('openrouter');
+    // fast: the full 25 s; the standard resend: the 15 s left; the fallback: its own 25 s.
+    expect(t.budgets).toEqual([25_000, 15_000, 25_000]);
+    expect(t.now()).toBeLessThanOrEqual(70_000);
+  });
+
+  it('treats a late fast 400 as transient, never as an unconfirmed bad request', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = fakeTime();
+    const fetchImpl = vi.fn(async () => { t.advance(22_000); return failing(400, 'invalid_request_error: speed'); });
+    await expect(callClaude({ maxTokens: 16, content: 'hi' }, {
+      fetchImpl, maxRetries: 0, baseDelayMs: 0, sleepImpl: t.sleepImpl, nowImpl: t.now, timeoutSignal: t.timeoutSignal,
+    })).rejects.toMatchObject({ kind: 'overloaded', status: 400 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a late fast 400 with the next attempt, at standard speed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = fakeTime();
+    const fetchImpl = vi.fn()
+      .mockImplementationOnce(async () => { t.advance(22_000); return failing(400, 'invalid_request_error: speed'); })
+      .mockImplementationOnce(async () => { t.advance(2_000); return okWithSpeed('ok', 'standard'); });
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, {
+      fetchImpl, baseDelayMs: 0, sleepImpl: t.sleepImpl, nowImpl: t.now, timeoutSignal: t.timeoutSignal,
+    });
+    expect(result).toEqual({ text: 'ok', via: 'anthropic', speed: 'standard' });
+    expect('speed' in bodyOf(fetchImpl, 1)).toBe(false);
+  });
+
   it('falls back to OpenRouter when standard speed is forbidden too (403 is auth)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubEnv('OPENROUTER_API_KEY', 'or-key');

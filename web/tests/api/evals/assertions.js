@@ -58,3 +58,29 @@ export function servedAsConfigured(served, env = process.env) {
 export function servedLabel(served) {
   return `${served?.via ?? '?'}/${served?.speed ?? '?'}`;
 }
+
+/**
+ * The warm-up call goes through the same check (PR #56 review, round 2): if
+ * the configured route can't answer it (fast access lost, a bad direct key
+ * hidden by a healthy fallback), no scored sample can pass either, so the
+ * suite stops before its paid burst. Every scored sample is still checked.
+ */
+export async function warmUp(analyze, env = process.env) {
+  const sample = await sampleServed(analyze);
+  if (!servedAsConfigured(sample.served, env)) {
+    throw new Error(`warm-up served ${servedLabel(sample.served)}, not anthropic/${claudeSpeed(env)}: stopping before the paid samples`);
+  }
+  return sample;
+}
+
+/**
+ * A row of the printed results table. It starts as FAIL and the runner marks
+ * it PASS only after the case's last assertion (PR #56 review, round 2: a
+ * verdict-only PASS column printed PASS for a case Vitest had failed on its
+ * route check), so the table pasted into a PR agrees with Vitest's exit code.
+ */
+export function startRow(results, fields) {
+  const row = { ...fields, result: 'FAIL' };
+  results.push(row);
+  return row;
+}

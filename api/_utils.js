@@ -104,6 +104,18 @@ function _sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function _timeoutSignal(ms) {
+  return AbortSignal.timeout(ms);
+}
+
+// Decision 010: a fast request and its standard-speed resend share one
+// attempt's 25 s budget (PR #56 review, round 2: separate budgets let a slow
+// refusal plus a slow resend run the worst case to ~95 s, past the documented
+// 70 s). A resend needs at least this much of the attempt left to be worth
+// sending; with less, the refusal counts as a transient failure instead, and
+// the next attempt (at standard speed) or the fallback answers.
+const FAST_RESEND_MIN_MS = 5000;
+
 function _truncate(str, max = 300) {
   if (typeof str !== 'string') return null;
   return str.length > max ? `${str.slice(0, max)}…` : str;
@@ -151,14 +163,14 @@ const CLAUDE_RETRY_DEADLINE_WITH_FALLBACK_MS = 20000;
  * {@link ClaudeError} classified by status. Both routes speak the same
  * Messages shape, so both go through here.
  */
-async function _requestText({ url, headers, body, fetchImpl, attemptTimeoutMs }) {
+async function _requestText({ url, headers, body, fetchImpl, attemptTimeoutMs, timeoutSignal = _timeoutSignal }) {
   let response;
   try {
     response = await fetchImpl(url, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(attemptTimeoutMs),
+      signal: timeoutSignal(attemptTimeoutMs),
     });
   } catch (err) {
     // Network-level failure (DNS, connection reset, fetch abort/timeout) — transient.
@@ -225,7 +237,8 @@ async function _requestText({ url, headers, body, fetchImpl, attemptTimeoutMs })
  * `content` is the user message: a plain string, or the block array from
  * {@link buildCachedContent} when the static prompt should be cached.
  *
- * Options (mainly for tests): `fetchImpl`, `maxRetries`, `baseDelayMs`, `sleepImpl`.
+ * Options (mainly for tests): `fetchImpl`, `maxRetries`, `baseDelayMs`, `sleepImpl`,
+ * `nowImpl` (the clock), `timeoutSignal` (ms → AbortSignal).
  */
 async function callClaude({ maxTokens, content }, options = {}) {
   const fallbackKey = process.env.OPENROUTER_API_KEY?.trim();
@@ -243,7 +256,7 @@ async function callClaude({ maxTokens, content }, options = {}) {
     primaryError = err;
   }
 
-  const { fetchImpl = fetch, attemptTimeoutMs = CLAUDE_ATTEMPT_TIMEOUT_MS } = options;
+  const { fetchImpl = fetch, attemptTimeoutMs = CLAUDE_ATTEMPT_TIMEOUT_MS, timeoutSignal = _timeoutSignal } = options;
   try {
     const { text, provider, speed } = await _requestText({
       url: OPENROUTER_API_URL,
@@ -254,6 +267,7 @@ async function callClaude({ maxTokens, content }, options = {}) {
       body: { model: OPENROUTER_MODEL, max_tokens: maxTokens, messages, provider: OPENROUTER_PROVIDER },
       fetchImpl,
       attemptTimeoutMs,
+      timeoutSignal,
     });
     // Every activation is logged: a silent fallback is how you learn weeks
     // later that the primary died on Tuesday.
@@ -280,6 +294,8 @@ async function _callAnthropic(
     sleepImpl = _sleep,
     attemptTimeoutMs = CLAUDE_ATTEMPT_TIMEOUT_MS,
     retryDeadlineMs = CLAUDE_RETRY_DEADLINE_MS,
+    nowImpl = Date.now,
+    timeoutSignal = _timeoutSignal,
   } = {}
 ) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -288,9 +304,9 @@ async function _callAnthropic(
   }
 
   let lastError = null;
-  const startedAt = Date.now();
+  const startedAt = nowImpl();
   let speed = claudeSpeed();
-  const send = (s) => _requestText({
+  const send = (s, timeoutMs) => _requestText({
     url: CLAUDE_API_URL,
     headers: {
       'Content-Type': 'application/json',
@@ -299,7 +315,8 @@ async function _callAnthropic(
     },
     body: { model: CLAUDE_MODEL, max_tokens: maxTokens, messages, ...claudeRequestFields(s) },
     fetchImpl,
-    attemptTimeoutMs,
+    attemptTimeoutMs: timeoutMs,
+    timeoutSignal,
   });
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -308,36 +325,43 @@ async function _callAnthropic(
       // launching another attempt the client has no time left to wait for.
       // Checked before the backoff (don't sleep when no retry can follow) and
       // after it (the sleep mustn't carry an attempt past the deadline).
-      if (Date.now() - startedAt >= retryDeadlineMs) break;
+      if (nowImpl() - startedAt >= retryDeadlineMs) break;
       // Exponential backoff with a little jitter: 400ms, 800ms, …
       const delay = baseDelayMs * 2 ** (attempt - 1) + Math.floor(Math.random() * 150);
       await sleepImpl(delay);
-      if (Date.now() - startedAt >= retryDeadlineMs) break;
+      if (nowImpl() - startedAt >= retryDeadlineMs) break;
     }
 
+    const attemptEndsAt = nowImpl() + attemptTimeoutMs;
     try {
-      return await send(speed);
+      return await send(speed, attemptTimeoutMs);
     } catch (err) {
       let failure = err;
       // Decision 010: fast mode is an optimization, never a reason a scan
       // fails. Its own rate limit (429), or a request the API won't take at
       // fast speed — a 400 (fast mode withdrawn, as it was from Opus 4.8 on
       // 2026-11-30) or a 403 (the org losing access) — drops it for the rest
-      // of this call, and the standard request goes out at once, inside this
-      // attempt. A refusal is an instant answer, so this adds a request, not a
-      // wait, and neither the attempt cap nor the retry deadline can skip it:
-      // the PR #56 review showed a fast 400 on the last attempt losing the
-      // scan when the retry waited for a next attempt that never came. What
-      // the standard request does is then handled as usual: a 400 there was
-      // our own request (no fallback), a 403 is `auth` (fallback), a 429 is
-      // `overloaded` (retried, then fallback).
+      // of this call. The standard request goes out at once, inside this
+      // attempt and on what's left of its budget, so neither the attempt cap
+      // nor the retry deadline can skip it (PR #56 review, round 1: a fast 400
+      // on the last attempt lost the scan), and the attempt still ends when
+      // it would have (round 2: a fresh budget pushed the worst case past
+      // 70 s). With too little left, the refusal is a transient failure: the
+      // next attempt, now at standard speed, or the fallback answers. A fast
+      // 400 never surfaces unless standard speed confirms it.
       if (speed === 'fast' && (err.status === 429 || err.status === 403 || err.kind === 'bad_request')) {
-        console.warn('Claude fast mode refused; retrying at standard speed', describeClaudeError(err));
         speed = 'standard';
-        try {
-          return await send(speed);
-        } catch (standardError) {
-          failure = standardError;
+        const remainingMs = attemptEndsAt - nowImpl();
+        if (remainingMs >= FAST_RESEND_MIN_MS) {
+          console.warn('Claude fast mode refused; retrying at standard speed', { ...describeClaudeError(err), remainingMs });
+          try {
+            return await send(speed, remainingMs);
+          } catch (standardError) {
+            failure = standardError;
+          }
+        } else {
+          console.warn('Claude fast mode refused with too little of the attempt left; treating it as transient', { ...describeClaudeError(err), remainingMs });
+          failure = new ClaudeError('overloaded', err.status, `fast mode refused late: ${err.detail ?? ''}`);
         }
       }
       // Only a transient failure is worth another attempt.
