@@ -158,7 +158,10 @@ export function guardLiveRun({ key, cases, stateDir, engine = 'opus', env = proc
   const calls = sampled + WARMUP_CALLS;
   // A sample counts only if the direct route answered it (servedAsConfigured,
   // assertions.js), so an OpenRouter answer can't count and shouldn't be paid
-  // for: live evals run with the fallback off (PR #56 review, Sol).
+  // for: live evals run with the fallback off (PR #56 review, Sol). With no
+  // key, callClaude uses its 45 s no-fallback retry deadline, not production's
+  // 20 s: this gate measures verdicts on the direct route, not production's
+  // availability behavior.
   if (env.OPENROUTER_API_KEY) {
     delete env.OPENROUTER_API_KEY;
     log(`[${key} live eval] OPENROUTER_API_KEY cleared for this run: the fallback's answers can't count toward the gate.`);

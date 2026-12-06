@@ -1416,9 +1416,9 @@ describe('analyze handler analytics', () => {
       return OCR_TEXT_FULL_LABEL;
     }));
     const logged = [];
-    for (const level of ['error', 'warn', 'log']) {
-      vi.spyOn(console, level).mockImplementation((...args) => { logged.push(args.map((a) => inspect(a, { depth: 5 })).join(' ')); });
-    }
+    const spies = ['error', 'warn', 'log'].map((level) =>
+      vi.spyOn(console, level).mockImplementation((...args) => { logged.push(args.map((a) => inspect(a, { depth: 5 })).join(' ')); })
+    );
     try {
       const res = mockRes();
       await handler({ method: 'POST', body: { image: 'A'.repeat(4096) }, headers: { 'x-client': 'ios' } }, res);
@@ -1426,6 +1426,8 @@ describe('analyze handler analytics', () => {
       expect(logged.join('\n')).toContain('Analysis error:');
       expect(logged.join('\n')).not.toContain(SENTINEL);
     } finally {
+      // Later tests must not inherit silenced consoles (PR #56 review, Sol round 2).
+      for (const spy of spies) spy.mockRestore();
       vi.unstubAllEnvs();
     }
   });

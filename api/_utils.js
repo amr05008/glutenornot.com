@@ -126,6 +126,12 @@ const FAST_RESEND_MIN_MS = 5000;
 // content block type … speed=fast" through (PR #56 review, Sol). Only this
 // kind of 400 may count as transient without a standard-speed confirmation;
 // any other 400 is our own request and never goes to the fallback.
+// This is an allowlist of known forms, not general recognition: a truthful
+// rejection in other words ("This model does not support `speed`.") reads as
+// `bad_request`. That only matters for a fast 400 with under 5 s of the
+// attempt left; earlier, any fast 400 is confirmed at standard speed. Add a
+// phrase, with a fixture, when the provider is seen using one; never go back
+// to matching words independently.
 const FAST_SPEED_REJECTIONS = [
   // The API's own wording.
   /\b(?:does|do) not support (?:the )?[`'"]?speed[`'"]? parameter\b/i,
