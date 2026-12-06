@@ -156,6 +156,13 @@ export function guardLiveRun({ key, cases, stateDir, engine = 'opus', env = proc
     return recordIfFull({ key, stateDir, env, full, runs });
   }
   const calls = sampled + WARMUP_CALLS;
+  // A sample counts only if the direct route answered it (servedAsConfigured,
+  // assertions.js), so an OpenRouter answer can't count and shouldn't be paid
+  // for: live evals run with the fallback off (PR #56 review, Sol).
+  if (env.OPENROUTER_API_KEY) {
+    delete env.OPENROUTER_API_KEY;
+    log(`[${key} live eval] OPENROUTER_API_KEY cleared for this run: the fallback's answers can't count toward the gate.`);
+  }
   // The runners go through callClaude, so they run at the speed CLAUDE_SPEED
   // selects. Read it from `env`, never the shell (PR #56 review).
   const speed = claudeSpeed(env);
@@ -164,7 +171,8 @@ export function guardLiveRun({ key, cases, stateDir, engine = 'opus', env = proc
   const cached = estimateUsd({ calls: sampled, cached: true, speed }) + estimateUsd({ calls: WARMUP_CALLS, cached: false, speed });
   log(
     `[${key} live eval] ${cases.length} cases, ${mode}: ` +
-      `${calls} ${CLAUDE_MODEL} calls at ${speed} speed (incl. ${WARMUP_CALLS} cache warm-up) ≈ $${cached.toFixed(2)} with the prompt cached (≈ $${allWrites.toFixed(2)} if every call writes the cache; less under a -t filter)`
+      `${calls} ${CLAUDE_MODEL} calls at ${speed} speed (incl. ${WARMUP_CALLS} cache warm-up) ≈ $${cached.toFixed(2)} with the prompt cached (≈ $${allWrites.toFixed(2)} if every call writes the cache; less under a -t filter). ` +
+      `Planned calls only: retries, and a standard-speed resend after a refused fast request, are extra`
   );
   return recordIfFull({ key, stateDir, env, full, runs });
 }

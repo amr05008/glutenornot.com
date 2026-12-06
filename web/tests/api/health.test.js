@@ -32,7 +32,7 @@ describe('checkModel', () => {
   it('pings with production\'s effort and speed', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     vi.stubGlobal('fetch', fetchSpy);
-    vi.stubEnv('CLAUDE_SPEED', '');
+    vi.stubEnv('CLAUDE_SPEED', 'fast');
     try {
       await checkModel('key');
       expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toMatchObject({
@@ -187,7 +187,7 @@ describe('health handler', () => {
 
   it('reports the speed CLAUDE_SPEED selects, after the status the monitors match', async () => {
     try {
-      vi.stubEnv('CLAUDE_SPEED', '');
+      vi.stubEnv('CLAUDE_SPEED', 'fast');
       let res = mockRes();
       await handler({ method: 'GET', query: {}, headers: {} }, res);
       expect(res.body.services.analysis).toEqual({ status: 'configured', speed: 'fast' });
@@ -198,7 +198,7 @@ describe('health handler', () => {
       expect(res.body.services.analysis.speed).toBe('standard');
 
       // Deep: the speed rides after the ping's status, so the keyword still matches.
-      vi.stubEnv('CLAUDE_SPEED', '');
+      vi.stubEnv('CLAUDE_SPEED', 'fast');
       process.env.HEALTH_CHECK_TOKEN = 'tok';
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200 }));
       res = mockRes();

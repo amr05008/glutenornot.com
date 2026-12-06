@@ -131,6 +131,25 @@ describe('guardLiveRun (what the runners call at collection)', () => {
     expect(lines[0]).toMatch(new RegExp(`6 ${CLAUDE_MODEL} calls at fast speed \\(incl\\. 1 cache warm-up\\)`));
     expect(lines[0]).toMatch(/\$0\.17 with the prompt cached \(≈ \$0\.51 if every call writes the cache; less under a -t filter\)/);
     expect(lines[0]).toMatch(/single sample/);
+    // PR #56 review, Sol: the estimate says what it doesn't cover.
+    expect(lines[0]).toMatch(/Planned calls only: retries, and a standard-speed resend after a refused fast request, are extra/);
+  });
+
+  // PR #56 review, Sol: an OpenRouter answer can't count toward the gate, so a
+  // Claude live run never pays for one.
+  it('clears OPENROUTER_API_KEY for a Claude runner, and says so', () => {
+    const lines = [];
+    const env = { OPENROUTER_API_KEY: 'or-evals-key' };
+    guardLiveRun({ key: 'gf-claim', cases: CASES, stateDir: tmpState(), env, log: (l) => lines.push(l) });
+    expect(env).not.toHaveProperty('OPENROUTER_API_KEY');
+    expect(lines[0]).toMatch(/OPENROUTER_API_KEY cleared for this run/);
+    expect(lines[0]).not.toContain('or-evals-key');
+  });
+
+  it('leaves OPENROUTER_API_KEY alone for the Jev runner, which never calls Claude', () => {
+    const env = { OPENROUTER_API_KEY: 'or-evals-key' };
+    guardLiveRun({ key: 'jev-fast-path', engine: 'jev', cases: CASES, stateDir: tmpState(), env, log: () => {} });
+    expect(env.OPENROUTER_API_KEY).toBe('or-evals-key');
   });
 
   it('prices the run at the speed CLAUDE_SPEED selects, as callClaude will send it', () => {

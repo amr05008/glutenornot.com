@@ -6,7 +6,7 @@
 
 ## Still flippable
 
-- **`CLAUDE_SPEED`**: unset means fast. `standard` is the kill switch: set it and redeploy. Any other value reads as `standard`.
+- **`CLAUDE_SPEED`**: unset means fast. `standard` is the kill switch: set it and redeploy. Any other value, an empty one included, reads as `standard`.
 - **Effort `low`** (`CLAUDE_EFFORT` in `api/_utils.js`). `medium`, the API default, is the next step if a verdict regression is ever traced to too little thinking.
 - **No server-side refusal fallback.** A refusal reads as `empty` and goes to OpenRouter on the same model. Anthropic's `fallbacks` re-runs the request on a different model (Opus 5 or Opus 4.8 are the expected targets), which decision 008 rules out without that model's own eval gate. Opus 4.8 has also rejected `speed: fast` since 2026-11-30, so the re-run might fail, and that path can't be tested without provoking a refusal. Revisit if `refusal:` ever shows up in the logs.
 
@@ -25,7 +25,9 @@
 5. `max_tokens` covers thinking as well as the reply: 8192 on photos (a 31-dish menu wrote 2,276 tokens) and 4096 on barcodes (the longest was 412).
 6. A safety refusal (`stop_reason: refusal`) is `empty`, whatever text came before it, with the category in the error detail.
 7. **Health.** The direct deep ping sends a scan's effort and speed, so a withdrawn fast mode pages. The fallback ping becomes "Reply with only the word ok." with `max_tokens: 8`: one token of Opus 5.5 came back with no text block in 3 of 5 pings, and that check requires text. It also rejects a refusal, as a scan does.
-9. **The live evals count only what they claim to test.** Each sample records how it was answered, and it must be the direct route at the speed `CLAUDE_SPEED` selects (`servedAsConfigured`, `web/tests/api/evals/assertions.js`). A recovered answer (standard speed after a refused fast request, or OpenRouter) fails the case instead of passing as a fast sample.
+9. **The live evals count only what they claim to test.** Each sample records how it was answered, and it must be the direct route at the speed `CLAUDE_SPEED` selects (`servedAsConfigured`, `web/tests/api/evals/assertions.js`). A recovered answer (standard speed after a refused fast request, or OpenRouter) fails the case instead of passing as a fast sample. The guard also clears `OPENROUTER_API_KEY` for a Claude run, so an answer that can't count is never paid for.
+10. **Error text stays bounded.** Whether a 400 rejects fast mode is decided where the body is read, and only a yes/no rides on the error. The handlers log the whole error, so the provider's full message (which could quote the request) never reaches the logs beyond the existing 300-character detail (PR #56 review, Sol).
+11. **The privacy policy names the new field.** The per-scan event's list now includes whether the analysis ran in the model's faster mode. The policy is re-dated 2026-12-06, and the service worker cache moves to v15 so installed PWAs pick up the new policy.
 8. **Telemetry.** `scan` events carry `claude_speed` (`fast` | `standard`, from the API's usage block), and shallow `/api/health` reports `services.analysis.speed`.
 
 ## Evidence (the probe, 2026-12-06, $1.58)
@@ -73,3 +75,4 @@ The same production request (`analyzeWithClaude`, the cached prompts) went to th
 - After a day, `claude_ms` on `model = 'claude-opus-5-5'` against the 30-day baseline (photo p50 2.7 s, barcode p50 2.6 s), split by `claude_speed`.
 - `claude_speed` records the speed, not why. On `claude_via = anthropic` scans while fast is configured, a `standard` points at a refused fast request. Confirm it with the `Claude fast mode refused` log line; the kill switch and OpenRouter answers also report `standard`.
 - Spend in the Console after a week, against the raised cap.
+- **The fallback at the new pin.** So far it's proven only by one-word pings answered on Bedrock (and the fallback monitor), not by a real cached scan payload. If Aaron approves, re-prove it end to end with `api/ENGINES.md`'s runbook ("Proving the fallback in production"): disable the prod key briefly, run a smoke-tagged scan on each path, look for `claude_via = openrouter`, then re-enable the key (PR #56 review, Sol ❓).

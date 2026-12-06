@@ -19,14 +19,14 @@ const CLAUDE_EFFORT = 'low';
 const CLAUDE_API_URL = 'https://api.anthropic.com/v1/messages';
 
 /**
- * Read a CLAUDE_SPEED value: unset (or empty) means `fast`; `standard` turns
- * fast mode off, as a kill switch (env changes need a redeploy). Any other
- * value is read as `standard`: a typo should cost speed, never money. Pure.
+ * Read a CLAUDE_SPEED value: unset means `fast`, and so does `fast`;
+ * `standard` turns fast mode off, as a kill switch (env changes need a
+ * redeploy). Any other value, an empty or blank one included, is read as
+ * `standard`: a typo should cost speed, never money (PR #56 review, Sol). Pure.
  */
 function normalizeClaudeSpeed(raw) {
-  const v = String(raw ?? '').trim().toLowerCase();
-  if (v === '' || v === 'fast') return 'fast';
-  return 'standard';
+  if (raw === undefined || raw === null) return 'fast';
+  return String(raw).trim().toLowerCase() === 'fast' ? 'fast' : 'standard';
 }
 
 /** The speed an environment's CLAUDE_SPEED selects (default: this process's). */
@@ -121,28 +121,41 @@ const FAST_RESEND_MIN_MS = 5000;
 // 2026-12-06 from `speed: fast` on Opus 4.8 (withdrawn 2026-11-30):
 //   "'claude-opus-4-8' does not support the `speed` parameter. This feature
 //    is only available on supported models."
-// Read from the provider's full `error.message`, not the truncated log detail,
-// and it needs both the subject (the whole word `speed`, or "fast mode") and
-// refusal wording, so "the fast model" or a validation error about the value
-// doesn't count (PR #56 review, rounds 3–4). Only this kind of 400 may count as
-// transient without a standard-speed confirmation; any other 400 is our own
-// request and never goes to the fallback.
-const FAST_SPEED_SUBJECT = /\bspeed\b|\bfast mode\b/i;
-const FAST_SPEED_REFUSAL = /\b(?:does not support|do not support|not supported|unsupported|not available|only available|not enabled)\b/i;
-function _upstreamMessage(raw) {
+// The refusal has to name `speed` or fast mode as the thing refused, in one
+// phrase: a word anywhere plus refusal wording anywhere let "unsupported
+// content block type … speed=fast" through (PR #56 review, Sol). Only this
+// kind of 400 may count as transient without a standard-speed confirmation;
+// any other 400 is our own request and never goes to the fallback.
+const FAST_SPEED_REJECTIONS = [
+  // The API's own wording.
+  /\b(?:does|do) not support (?:the )?[`'"]?speed[`'"]? parameter\b/i,
+  // "speed is not supported", "the `speed` parameter is not available"
+  /[`'"]?\bspeed[`'"]?(?: parameter)? is (?:not supported|unsupported|not available|not enabled)\b/i,
+  // "fast mode is not available …", "does not support fast mode"
+  /\bfast mode is (?:not supported|unsupported|not available|not enabled|only available)\b/i,
+  /\b(?:does|do) not support fast mode\b/i,
+];
+
+/**
+ * Is this 400 body the provider refusing fast mode? Reads the provider's own
+ * `error.message` in full (the log detail is cut to 300 characters) and only
+ * returns a boolean, so the untruncated message never rides on an error that
+ * gets logged (PR #56 review, Sol). A JSON body without a string
+ * `error.message` doesn't count; only a body that isn't JSON is read as text.
+ */
+function _isFastSpeedRejectionBody(raw) {
+  let message;
   try {
-    const message = JSON.parse(raw)?.error?.message;
-    if (typeof message === 'string') return message;
+    const parsed = JSON.parse(raw);
+    message = typeof parsed?.error?.message === 'string' ? parsed.error.message : '';
   } catch {
-    // Not JSON: fall through to the raw body.
+    message = typeof raw === 'string' ? raw : '';
   }
-  return typeof raw === 'string' ? raw : '';
+  return FAST_SPEED_REJECTIONS.some((pattern) => pattern.test(message));
 }
 
 function _isFastSpeedRejection(err) {
-  if (err?.kind !== 'bad_request') return false;
-  const message = err.upstreamMessage || '';
-  return FAST_SPEED_SUBJECT.test(message) && FAST_SPEED_REFUSAL.test(message);
+  return err?.kind === 'bad_request' && err.fastSpeedRejected === true;
 }
 
 // Elapsed time for the retry deadline and the shared attempt budget: a
@@ -252,10 +265,9 @@ async function _requestText({ url, headers, body, fetchImpl, attemptTimeoutMs, t
   if (status === 400) {
     const kind = /credit balance|usage limits/i.test(detail || '') ? 'credit' : 'bad_request';
     const error = new ClaudeError(kind, status, detail);
-    // The provider's own message, in full (the detail above is cut to 300
-    // characters for logs): what _isFastSpeedRejection reads. A body that
-    // isn't the API's JSON error shape is used as it came.
-    error.upstreamMessage = _upstreamMessage(raw);
+    // Classified here, from the full body, and kept as a boolean only: the
+    // untruncated provider text must not ride on an error the handlers log.
+    error.fastSpeedRejected = kind === 'bad_request' && _isFastSpeedRejectionBody(raw);
     throw error;
   }
   throw new ClaudeError('error', status, detail);

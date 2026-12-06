@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { inspect } from 'node:util';
 import {
   callClaude,
   claudeErrorResponse,
@@ -46,7 +47,7 @@ describe('callClaude', () => {
     vi.stubEnv('OPENROUTER_API_KEY', '');
     // Pin the default speed, so a CLAUDE_SPEED in the shell can't change these
     // tests' request counts (PR #56 review).
-    vi.stubEnv('CLAUDE_SPEED', '');
+    vi.stubEnv('CLAUDE_SPEED', 'fast');
   });
 
   afterEach(() => {
@@ -310,7 +311,7 @@ describe('callClaude OpenRouter fallback', () => {
   beforeEach(() => {
     process.env.ANTHROPIC_API_KEY = 'test-key';
     process.env.OPENROUTER_API_KEY = 'or-key';
-    vi.stubEnv('CLAUDE_SPEED', '');
+    vi.stubEnv('CLAUDE_SPEED', 'fast');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
@@ -535,7 +536,7 @@ describe('buildCachedContent', () => {
 
 describe('callClaude with block content', () => {
   const ORIGINAL_KEY = process.env.ANTHROPIC_API_KEY;
-  beforeEach(() => { process.env.ANTHROPIC_API_KEY = 'test-key'; vi.stubEnv('CLAUDE_SPEED', ''); });
+  beforeEach(() => { process.env.ANTHROPIC_API_KEY = 'test-key'; vi.stubEnv('CLAUDE_SPEED', 'fast'); });
   afterEach(() => { process.env.ANTHROPIC_API_KEY = ORIGINAL_KEY; vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it('sends an array of content blocks through unchanged as the user message', async () => {
@@ -559,12 +560,14 @@ describe('claudeSpeed', () => {
 
   it.each([
     [undefined, 'fast'],
-    ['', 'fast'],
     ['fast', 'fast'],
     [' FAST ', 'fast'],
     ['standard', 'standard'],
     ['Standard', 'standard'],
     // Anything else is a typo: read it as the cheaper speed, never as fast.
+    // A set-but-empty value too (PR #56 review, Sol): only unset means fast.
+    ['', 'standard'],
+    ['   ', 'standard'],
     ['off', 'standard'],
     ['turbo', 'standard'],
     ['true', 'standard'],
@@ -577,7 +580,7 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
   beforeEach(() => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
     vi.stubEnv('OPENROUTER_API_KEY', '');
-    vi.stubEnv('CLAUDE_SPEED', '');
+    vi.stubEnv('CLAUDE_SPEED', 'fast');
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -792,6 +795,11 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
     ['an unrelated 400', 400, apiError('messages: field required'), ['direct'], 'bad_request'],
     ['a 400 about the fast model', 400, apiError('max_tokens: exceeds the output limit of the fast model'), ['direct'], 'bad_request'],
     ['a 400 validating the speed value', 400, apiError("speed: Input should be 'standard' or 'fast'"), ['direct'], 'bad_request'],
+    // Sol: both signals present, but the refusal isn't about fast mode.
+    ['an unrelated refusal that mentions speed', 400, apiError('messages: unsupported content block type. Request diagnostics: speed=fast.'), ['direct'], 'bad_request'],
+    ['an unrelated refusal that mentions fast mode', 400, apiError('tools: this tool type is not supported. Note: fast mode was requested.'), ['direct'], 'bad_request'],
+    // Sol: a JSON body without a string error.message isn't searched as text.
+    ['JSON with the words in another field', 400, JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', note: 'speed is not supported' } }), ['direct'], 'bad_request'],
     ['a 403', 403, 'permission_error: access to this model is denied', ['direct', 'openrouter'], null],
   ])('late fast refusal with a fallback configured: %s', async (_label, status, detail, route, thrownKind) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -815,6 +823,20 @@ describe('callClaude on Opus 5.5 (decision 010)', () => {
       expect((await call).via).toBe('openrouter');
     }
     expect(fetchImpl.mock.calls.map(([u]) => (isOpenRouter(u) ? 'openrouter' : 'direct'))).toEqual(route);
+  });
+
+  // PR #56 review, Sol: the handlers log the whole error, so the error may
+  // carry the provider's text only as the 300-character detail, never in full.
+  it('keeps provider text past the 300-character cut off the thrown error', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const SENTINEL = 'SENTINEL-PAST-THE-LOG-CUT';
+    const body = apiError(`${'x'.repeat(350)} ${SENTINEL} speed is not supported`);
+    const fetchImpl = vi.fn().mockResolvedValue(failing(400, body));
+    const err = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast }).catch((e) => e);
+    expect(err).toMatchObject({ name: 'ClaudeError', kind: 'bad_request' });
+    expect(inspect(err, { depth: 5 })).not.toContain(SENTINEL);
+    expect(JSON.stringify(err)).not.toContain(SENTINEL);
+    expect(Object.keys(err)).not.toContain('upstreamMessage');
   });
 
   it('keeps a late fast 403 as auth when no fallback is set', async () => {

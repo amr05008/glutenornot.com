@@ -55,7 +55,7 @@ describe('sampleServed / servedAsConfigured', () => {
   beforeEach(() => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
     vi.stubEnv('OPENROUTER_API_KEY', '');
-    vi.stubEnv('CLAUDE_SPEED', '');
+    vi.stubEnv('CLAUDE_SPEED', 'fast');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
