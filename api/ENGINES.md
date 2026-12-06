@@ -106,9 +106,9 @@ How long a scan waits before the fallback answers:
 | What's down | Photo scan | Barcode, Jev served (`unsafe` / `full`) | Barcode, Claude served | Signals |
 |---|---|---|---|---|
 | **Jev** (timeout, error, bad key, retired pin) | unaffected | Claude serves instead | unaffected | `jev_outcome` = `error` / `timeout`, or `skipped` with `jev_via = no_key`; alert `knnH9HjY` (daily) |
-| **Anthropic direct** (fallback working) | served via OpenRouter | unaffected; the audit runs via OpenRouter, so the F5 tripwire stays armed | served via OpenRouter | direct monitor DOWN, fallback monitor UP; `claude_via = openrouter`; log `Claude served via OpenRouter fallback`; deep check `analysis_fallback.status: ok` |
-| **Anthropic direct and OpenRouter** | error (`ANALYSIS_BUSY` / `UNAVAILABLE`) | **still served**; the audit records `claude_verdict = error`, which isn't a trip, so F5 is blind to these | error | both monitors DOWN; `scan_failed` with `reason = claude_error`; deep check `analysis_fallback.status: error` |
-| **OpenRouter only** | unaffected | unaffected | unaffected | fallback monitor DOWN (`?deep=1&check=fallback`); deep check `analysis_fallback.status: error` |
+| **Anthropic direct** (fallback working) | served via OpenRouter | unaffected; the audit runs via OpenRouter, so the F5 tripwire stays armed | served via OpenRouter | direct monitor DOWN, fallback monitor UP; `claude_via = openrouter`; log `Claude served via OpenRouter fallback`; fallback-only check `analysis_fallback.status: ok` |
+| **Anthropic direct and OpenRouter** | error (`ANALYSIS_BUSY` / `UNAVAILABLE`) | **still served**; the audit records `claude_verdict = error`, which isn't a trip, so F5 is blind to these | error | both monitors DOWN; `scan_failed` with `reason = claude_error`; fallback-only check `analysis_fallback.status: error` |
+| **OpenRouter only** | unaffected | unaffected | unaffected | fallback monitor DOWN (`?deep=1&check=fallback`); fallback-only check `analysis_fallback.status: error` |
 | **Google Vision** | fails: OCR has no fallback | unaffected | unaffected | `scan_failed` on OCR |
 
 ## Rules that keep this from becoming a mess
@@ -122,7 +122,7 @@ How long a scan waits before the fallback answers:
    - Never encode a route in `engine`, or a judge in `claude_via`.
    - A new judge means a new `engine` value, plus updates to `ANALYTICS.md`, the privacy policy and this page.
    - A new route means a new `claude_via` value, and the same updates.
-4. **Only the direct Claude route decides `healthy` in the deep check.** Jev and the fallback are reported there but never flip it. The fallback gets its own check, `?deep=1&check=fallback`, and its own monitor. So UptimeRobot pages on the one thing that makes every verdict slower or riskier.
+4. **The direct deep check pings only Anthropic.** Jev and the fallback report configuration only; neither is pinged or changes `healthy`. The fallback gets its own check, `?deep=1&check=fallback`, and its own monitor. This avoids duplicate OpenRouter pings while keeping each route's outage visible independently.
 5. **Every engine outside the judge of record can be switched off without a code change,** as in the off-switch row above. Changing `JEV_MODE` or either key takes effect only after a redeploy.
 6. **Each engine's data exposure is in the privacy policy.** Jev gets ingredient text only. Claude, by either route, gets ingredient text, plus the product name for a barcode. Nothing else goes to any of them. The fast path's own code may read more on our server: the meat-name check reads the product name. Sending anything new to TypeSafe would be a privacy-policy change first.
 7. **Bumping a model moves both Claude routes.** Change `CLAUDE_MODEL`, then `OPENROUTER_MODEL`; the pairing test fails until both match. Then check that the new slug has Bedrock or Vertex endpoints: `GET https://openrouter.ai/api/v1/models/<slug>/endpoints`. A new Jev pin needs a re-grade (decision 007).
@@ -150,13 +150,15 @@ ORDER BY scans DESC
 - **Jev's side:** `jev_outcome` / `jev_via` on `scan`, and the `engine_audit` events (`ANALYTICS.md`).
 - **Health:**
   - Shallow `/api/health`: `services.fast_path` (`key`, `mode`) and `services.analysis_fallback` (`key`).
-  - Deep `?deep=1` (needs the token): `analysis`, the direct ping, which decides `healthy`; and `analysis_fallback`, a real one-token reply through OpenRouter, for visibility only.
+  - Deep `?deep=1` (needs the token): `analysis`, the direct ping, which decides `healthy` (the Vision key must also be present). `analysis_fallback` reports key presence only, not liveness; it makes no OpenRouter call.
   - Fallback-only `?deep=1&check=fallback` (same token): pings OpenRouter alone, answering 200 or 503 on the fallback by itself. Anthropic isn't called.
-  - **Uptime monitors** (UptimeRobot, keyword type, every 5 min, e-mail alerts, both live since 2026-09-29; an incident starts when the keyword is missing):
+  - **Uptime monitors** (UptimeRobot, keyword type, e-mail alerts, both live since 2026-09-29; an incident starts when the keyword is missing). **Target interval: 10 min each; dashboard change pending** (last documented setting: 5 min). The interval is configured in UptimeRobot, not in this repo:
     - direct: `"analysis":{"status":"ok"` on `?deep=1`;
     - fallback: `"analysis_fallback":{"key":"configured","status":"ok"` on `?deep=1&check=fallback`.
 
-    `web/tests/api/health.test.js` pins both strings. Change the JSON shape and you must change the monitors. The direct keyword names `analysis`, so the fallback's `"status":"ok"` can't keep the direct monitor up during an outage. UptimeRobot also marks a 503 as DOWN even when the keyword is present, which is why the fallback has its own URL rather than a second keyword on `?deep=1`.
+    After deployment and the dashboard interval change, each route gets ~144 scheduled pings/day; OpenRouter previously got ~576/day because both 5-minute monitors pinged it. Keep both monitors enabled: the direct check no longer tests fallback liveness.
+
+    `web/tests/api/health.test.js` pins both strings. Change the JSON shape and you must change the monitors. The direct keyword names `analysis`, and the direct response no longer includes fallback liveness. Each monitor must use its own URL and keyword. UptimeRobot also marks a 503 as DOWN even when the keyword is present, which is why the fallback has its own URL rather than a second keyword on `?deep=1`.
   - The deep check doesn't ping Jev; its health is read from `jev_outcome`.
 - **Proving the fallback in production:**
   1. Disable (don't archive) the production workspace's Anthropic key in the Console. It takes effect at once, and there's no redeploy or secret to restore.

@@ -111,6 +111,13 @@ describe('checkFallback', () => {
 });
 
 describe('health handler', () => {
+  // The UptimeRobot monitors match these exact strings in the body (keyword
+  // "does not exist" → incident). Changing the JSON shape breaks a monitor.
+  const DIRECT_OK_KEYWORD = '"analysis":{"status":"ok"';
+  const FALLBACK_OK_KEYWORD = '"analysis_fallback":{"key":"configured","status":"ok"';
+  const OK_MESSAGE = { ok: true, status: 200, json: async () => ({ type: 'message', content: [{ type: 'text', text: 'P' }] }) };
+  const routed = (direct, fallback) => vi.fn(async (url) => (String(url).includes('anthropic.com') ? direct() : fallback()));
+
   let saved;
   beforeEach(() => {
     saved = {
@@ -313,21 +320,36 @@ describe('health handler', () => {
     expect(JSON.stringify(res.body)).not.toContain('or-secret-value');
   });
 
-  it('deep check pings the fallback too, but only the direct route decides health', async () => {
+  it.each([200, 503])('deep check pings only Anthropic (HTTP %s), even with a fallback key', async (status) => {
     process.env.HEALTH_CHECK_TOKEN = 'secret';
     process.env.OPENROUTER_API_KEY = 'or-key';
-    const fetchSpy = vi.fn(async (url) => (String(url).includes('anthropic.com')
-      ? { ok: false, status: 503, json: async () => { throw new Error('empty body'); } }
-      : { ok: true, status: 200, json: async () => ({ type: 'message', content: [{ type: 'text', text: 'P' }] }) }));
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: status === 200, status, json: async () => ({}) });
     vi.stubGlobal('fetch', fetchSpy);
     const res = mockRes();
     await handler({ method: 'GET', query: { deep: '1' }, headers: { 'x-health-token': 'secret' } }, res);
-    // The direct route is down: still 503, so the uptime monitor pages...
+    expect(res.statusCode).toBe(status);
+    expect(res.body.healthy).toBe(status === 200);
+    expect(res.body.services.analysis.status).toBe(status === 200 ? 'ok' : 'error');
+    // Presence is not liveness: don't report an untested fallback as healthy.
+    expect(res.body.services.analysis_fallback).toEqual({ key: 'configured' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][0]).toBe('https://api.anthropic.com/v1/messages');
+    expect(JSON.stringify(res.body)).not.toContain(FALLBACK_OK_KEYWORD);
+  });
+
+  it('deep check makes no calls without an Anthropic key, even with a fallback key', async () => {
+    process.env.HEALTH_CHECK_TOKEN = 'secret';
+    process.env.OPENROUTER_API_KEY = 'or-key';
+    delete process.env.ANTHROPIC_API_KEY;
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const res = mockRes();
+    await handler({ method: 'GET', query: { deep: '1', token: 'secret' }, headers: {} }, res);
     expect(res.statusCode).toBe(503);
-    expect(res.body.services.analysis).toMatchObject({ status: 'error', upstreamStatus: 503 });
-    // ...while the body shows the fallback is serving.
-    expect(res.body.services.analysis_fallback).toMatchObject({ key: 'configured', status: 'ok', model: OPENROUTER_MODEL });
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(res.body.healthy).toBe(false);
+    expect(res.body.services.analysis.status).toBe('missing_key');
+    expect(res.body.services.analysis_fallback).toEqual({ key: 'configured' });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('deep check skips the fallback ping when no key is set', async () => {
@@ -340,12 +362,6 @@ describe('health handler', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(res.body.services.analysis_fallback).toEqual({ key: 'missing_key' });
   });
-  // The UptimeRobot monitors match these exact strings in the body (keyword
-  // "does not exist" → incident). Changing the JSON shape breaks a monitor.
-  const DIRECT_OK_KEYWORD = '"analysis":{"status":"ok"';
-  const FALLBACK_OK_KEYWORD = '"analysis_fallback":{"key":"configured","status":"ok"';
-  const OK_MESSAGE = { ok: true, status: 200, json: async () => ({ type: 'message', content: [{ type: 'text', text: 'P' }] }) };
-  const routed = (direct, fallback) => vi.fn(async (url) => (String(url).includes('anthropic.com') ? direct() : fallback()));
 
   it('deep check: the direct monitor keyword appears only when the direct route answers', async () => {
     process.env.HEALTH_CHECK_TOKEN = 'secret';
@@ -355,7 +371,7 @@ describe('health handler', () => {
     await handler({ method: 'GET', query: { deep: '1', token: 'secret' }, headers: {} }, res);
     expect(JSON.stringify(res.body)).toContain(DIRECT_OK_KEYWORD);
 
-    // Direct down, fallback up: the fallback's "status":"ok" must not satisfy the direct monitor.
+    // Direct down: the configured (but untested) fallback must not satisfy the direct monitor.
     vi.stubGlobal('fetch', routed(() => ({ ok: false, status: 503, json: async () => { throw new Error('empty'); } }), () => OK_MESSAGE));
     res = mockRes();
     await handler({ method: 'GET', query: { deep: '1', token: 'secret' }, headers: {} }, res);
