@@ -138,6 +138,12 @@ primary-button change (C).** `plans/retake-one-max-2026-11-08.md` has the detail
   release. Clients that never send `retake_after` (web, 1.5.0 and older) see
   no change.
 - **D4 holds:** no verdict changes, and no eval spend.
+
+**Follow-up read, 2026-12-06** (day 28; tables in the plan): keep the cap.
+Most retakes still can't be read fully (29 of 41), but they now get the amber
+card, not a second screen. `unclear` is under a third of retake screens and
+its retakes clear best (5 of 14), so T1 stays. `no_heading` retakes cleared 0
+of 11, and the heading word was in 72% of `no_heading` reads: issue #58.
 - **T4 now does double duty:** the client's flag lifetime, which is the next
   photo within 5 minutes, also defines "one scan". A photo after the amber
   card, or a fresh attempt, can be asked for a retake again.

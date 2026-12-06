@@ -1,6 +1,6 @@
 # One retake per scan
 
-**Status:** **LIVE since 2026-11-08 03:59 UTC.** PR #46 merged at 03:58:35 UTC as `9cafe67`, and the production check passed (see Rollout). The follow-up read is due about 2026-11-22. It amends decision 009 (`.claude/decisions/009-retake-not-a-verdict.md`, "Amended 2026-11-08").
+**Status:** **CLOSED 2026-12-06.** LIVE since 2026-11-08 03:59 UTC: PR #46 merged at 03:58:35 UTC as `9cafe67`, and the production check passed (see Rollout). The follow-up read ran 2026-12-06 (below): keep the cap, no T1 flip, and the heading investigation is issue #58. It amends decision 009 (`.claude/decisions/009-retake-not-a-verdict.md`, "Amended 2026-11-08").
 - **Server-only.** It goes live when Vercel deploys the merge, with no iOS build and no eval spend.
 - **Why:** this is option B from the retake day-14 read (`plans/retake-state-2026-10-11.md`, "Day-14 read"), which Aaron chose on 2026-11-08.
 
@@ -86,6 +86,40 @@ Written first, and failed before the change (9 failures, for the expected reason
 **What to do:**
 - **If `unclear` is still most of query 1:** consider decision 009's T1 flip next (send `unclear` to the amber card). It's server-only, as its own PR.
 - **If `retake_withheld = no_end` is common:** it's evidence for the gate investigation, decision 005's "a full stop that happens to end a line" leak in reverse: a complete list with no full stop.
+
+## Follow-up read (run 2026-12-06)
+
+Overdue, so it used day 28: 2026-11-08 03:59 to 2026-12-06 03:59 UTC, split at
+the list-end note (PR #53, merged 2026-11-22 01:47:11 UTC). iOS, `app_version
+>= '1.5.1'`, no `-rc`, no Cupertino. Both halves clear the 10-scan floor.
+
+| | Before the note | After |
+|---|---|---|
+| Query 1: retake screens | 37 | 22 |
+| …`unclear` | 10 (27%) | 7 (32%) |
+| …`no_heading` | 8 | 11 |
+| …`no_end` | 15 | 0 (by design since the note) |
+| …`too_little_text` | 4 | 4 |
+| Retake photos (`retake_after` set) | 31, from 13 devices | 10, from 9 devices |
+| …`retake_withheld` (still unreadable) | 23 | 6 |
+| …reached a verdict without it | 8 (3 `safe`) | 4 (2 `safe`) |
+| 2b: retake failures | 1 (`interrupted`) | 0 |
+| Query 3: held back by D4 | 4 | 8 |
+
+- **`unclear` isn't most of query 1, so no T1 flip.** Its retakes are the ones
+  that pay off: 5 of 14 reached a verdict over the 28 days, 2 of them `safe`.
+- **The loop alarm fires on both halves** (23 of 31, 6 of 10), but the cap
+  turns each second screen into the amber card, so nobody loops. Keep it.
+- **`retake_withheld = no_end` was common before the note** (10 of 23). The
+  list-end note already acted on it: since 2026-11-22 `no_end` is never a
+  retake.
+- **`no_heading` retakes never cleared: 0 of 11**, and 6 came back
+  `no_heading` again. Query 4 (`list_heading_word`) was true on 26 of 36
+  `no_heading` scans (72%, 16 devices), past the half-or-more trigger. That
+  opens the gate investigation: **issue #58**.
+- 2b and query 3 are small, so no weak-signal note and no T8 revisit.
+- Fewer screens led to a retake after the note (10 of 22, against 31 of 37).
+  Reported, no target.
 
 ## Out of scope
 

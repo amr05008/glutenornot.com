@@ -471,6 +471,8 @@ What to do with the results:
 - **2b is mostly `cancelled`:** retakes are being abandoned mid-upload — the
   weak-signal problem, not this screen. Note it for the weak-signal plan.
 - **`list_heading_word` true on half or more:** open the gate investigation.
+  The one-retake follow-up read (2026-12-06) had it at 26 of 36, from 16
+  devices: issue #58.
 - **Query 3 large next to query 1:** revisit T8.
 - Then close the plan.
 
