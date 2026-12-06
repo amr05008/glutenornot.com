@@ -198,6 +198,38 @@ What changed is what the person is told:
 "Contains: wheat" and small ingredients such as malt extract sit. Read how the
 amber note lands before going further.
 
+**Read 2026-12-06: the note lands; `no_end` stays caution.** Label photos, the
+14 days before the note (from one retake per scan, 2026-11-08 03:59 UTC)
+against the 14.7 days after PR #53's merge (2026-11-22 01:47:11 UTC), ending
+at the Opus 5.5 deploy (2026-12-06 17:37 UTC) so one model answered all of
+them. Smoke builds and App Review left out; every label photo was iOS.
+
+| | Before the note | After |
+|---|---|---|
+| Label photos | 133 | 131 |
+| `no_end` photos | 29 (22%) | 12 (9%) |
+| Grouped (one device, no gap over 30 min) | 15, from 10 devices | 9, from 5 devices |
+| Claude-`safe` labels the end check held back | 37% | 15% |
+| Same device scanned again within 5 min | 22 of 29 | 5 of 12 |
+| `no_end` again straight after a `no_end` | 10 | 1 |
+
+- **The loop is gone.** Before, `no_end` was mostly a retake screen, and 10
+  retakes failed the same way. After, once.
+- **People take the note as an answer.** 7 of 12 scanned nothing within 5
+  minutes; the 5 who did scanned 2 barcodes and 3 photos, none `safe`. After a
+  delivered `safe`, 34% scan again within 5 minutes; after the note, 42%.
+  Whether a follow-up photo was the same pack can't be told: no text is kept.
+- **The fall from 22% to 9% isn't the note**, which changed only the copy.
+  It's mostly the loop going away (about 2 photos per group before, 1.3
+  after). 15 groups to 9 is noise at this size. 1.5.2's zoom didn't lower it
+  either (11% of 1.5.2 label photos against 3% on 1.5.1 after the note, with
+  one device behind 6 of the 12).
+
+**So `safe` with the note is still not tried.** It would touch about a dozen
+photos in two weeks, people already accept the amber card, and nothing here
+shows how many of those lists were complete. Look again on a complaint or if
+the `no_end` share climbs.
+
 ## Revisit
 
 The `list_gate` read around 2026-10-06 (ROADMAP). Split it three ways:
