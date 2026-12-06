@@ -6,7 +6,9 @@ Step-by-step to build and ship a new iOS version. Mirrors the proven
 
 ---
 
-## ⏳ v1.5.2 build 2 submitted 2026-11-22 ~9:16 pm ET (2026-11-23 ~02:16 UTC)
+## ✅ v1.5.2 build 2 LIVE since 2026-11-23 16:24:37 UTC (submitted 2026-11-22 ~9:16 pm ET, 2026-11-23 ~02:16 UTC)
+
+**Live:** the App Store released build 2 on 2026-11-23 at 16:24:37 UTC. That's its `currentVersionReleaseDate`, read 2026-12-06. The other two checks below (Sentry, barcode scans per session) are still open.
 
 **What's in it:** the close-focus camera zoom (PR #52, issue #50). `CameraView`
 gets `zoom` 0.1 as a fresh 0→zoom transition 750 ms after the camera is ready,
@@ -188,7 +190,7 @@ Context still worth knowing:
 
 ## ⏳ Pending on main (not yet shipped)
 
-Nothing: `main` matches 1.5.2 (`86e63c7`, in review since 2026-11-22). Candidates for the next build
+Nothing: `main` matches 1.5.2 (`86e63c7`, live since 2026-11-23). Candidates for the next build
 (barcode-recovery enrichment, weak-signal multipart upload, auto-retry) are in
 `ROADMAP.md`.
 
