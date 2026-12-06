@@ -51,9 +51,9 @@ different verdicts.
    - every activation logs `Claude served via OpenRouter fallback`, naming the
      provider and the primary error;
    - `scan` events carry `claude_via` (`anthropic` | `openrouter`);
-   - the deep health check pings the fallback on every run, but only the
-     direct route decides `healthy`. So the uptime monitor still pages on a
-     direct outage while the fallback serves;
+   - the direct deep health check pings only Anthropic; it reports fallback
+     key presence but never tests fallback liveness. The direct monitor still
+     pages on a direct outage while the fallback serves;
    - a second monitor watches the fallback alone on `?deep=1&check=fallback`
      (PR #41). A broken fallback pages too, and a direct outage doesn't read
      as a broken fallback. UptimeRobot marks a 503 as down even when the
@@ -64,12 +64,15 @@ different verdicts.
 - **A new processor.** Ingredient text reaches OpenRouter, plus AWS or Google,
   when the fallback fires. The privacy policy names this (2026-09-29).
 - **Cost:** Bedrock and Vertex list Opus 4.8 at Anthropic's price, plus
-  OpenRouter's credit fee. Only failures pay it, plus the health ping (1 output
-  token every 5 minutes).
+  OpenRouter's credit fee. Only failures pay it, plus the fallback-only health
+  ping (1 output token per check). Target: every 10 minutes; dashboard change
+  pending (last documented setting: 5 minutes). The direct check no longer
+  duplicates the fallback ping; see `api/ENGINES.md`.
 - **Latency on fallback scans:** up to 20 s of failed direct attempts come
   first. A fast failure, like today's 503 in ~2 s ×3, adds ~7 s.
 - **Not covered:** the model itself down on every provider, or OpenRouter
-  dropping the slug. The deep-check ping shows either.
+  dropping the slug. The independent direct and fallback deep checks expose
+  those failures on their respective routes.
 
 ## Validation (2026-09-29, before the PR)
 

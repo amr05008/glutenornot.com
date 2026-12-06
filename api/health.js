@@ -8,8 +8,8 @@
  *    model so a retired/unreachable model or an invalid key is caught
  *    proactively — not just key presence. This is what an external uptime
  *    monitor should hit on an interval so an analysis outage pages us instead
- *    of going unnoticed. Only the direct route decides the status; the
- *    OpenRouter fallback is pinged and reported alongside.
+ *    of going unnoticed. Pings only Anthropic; OpenRouter key presence is
+ *    reported, but its separate monitor owns the fallback ping.
  *  - Fallback-only (?deep=1&check=fallback, same token): pings the OpenRouter
  *    fallback alone, for its own monitor (decision 008).
  *
@@ -50,8 +50,9 @@ async function checkModel(apiKey) {
  * The same ping through the OpenRouter fallback (decision 008), routed the
  * way callClaude routes it. A fallback that is never exercised fails exactly
  * when it's needed — an expired key, drained credits, a slug OpenRouter
- * dropped — so the deep check pings it every time, even while the direct
- * route is healthy. Exported for testing.
+ * dropped — so the fallback-only monitor pings it even while the direct
+ * route is healthy. The direct check never duplicates this ping. Exported
+ * for testing.
  */
 async function checkFallback(apiKey) {
   return ping({
@@ -198,7 +199,7 @@ export default async function handler(req, res) {
   // Fallback-only deep check (?deep=1&check=fallback, decision 008): pings
   // OpenRouter alone and answers 200 or 503 on the fallback by itself. Its
   // uptime monitor then asks one question — can the fallback answer? — and
-  // doesn't also go down when the direct route does (the full deep check is
+  // doesn't also go down when the direct route does (the direct deep check is
   // 503 then, whatever the fallback's state).
   if (req.query?.check === 'fallback') {
     const fallback = fallbackKey
@@ -217,12 +218,7 @@ export default async function handler(req, res) {
     return res.status(503).json(health);
   }
 
-  const [analysis, fallback] = await Promise.all([
-    checkModel(process.env.ANTHROPIC_API_KEY),
-    fallbackKey ? checkFallback(fallbackKey) : null,
-  ]);
-  health.services.analysis = analysis;
-  if (fallback) health.services.analysis_fallback = { key: 'configured', ...fallback };
+  health.services.analysis = await checkModel(process.env.ANTHROPIC_API_KEY);
   health.healthy = health.services.analysis.status === 'ok' && hasVisionKey;
 
   return res.status(health.healthy ? 200 : 503).json(health);
