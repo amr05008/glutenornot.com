@@ -29,6 +29,7 @@ import handler, {
   _getRateLimitMap
 } from '../../../api/analyze.js';
 import { trackScan, trackScanFailure } from '../../../api/_analytics.js';
+import { CLAUDE_MODEL } from '../../../api/_utils.js';
 import fixtures from '../fixtures/claude-responses.json';
 import { GF_CLAIM_CASES } from './evals/gf-claim-cases.js';
 import { CALIBRATION_CASES } from './evals/calibration-cases.js';
@@ -1386,7 +1387,7 @@ describe('analyze handler analytics', () => {
     };
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url) => {
       if (String(url).includes('anthropic')) {
-        return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(analysis) }] }) };
+        return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(analysis) }], usage: { speed: 'fast' } }) };
       }
       return OCR_TEXT_FULL_LABEL;
     }));
@@ -1396,7 +1397,7 @@ describe('analyze handler analytics', () => {
       res,
     );
     expect(trackScan).toHaveBeenCalledWith(
-      expect.objectContaining({ appVersion: '1.4.2', model: 'claude-opus-4-8', claudeVia: 'anthropic' })
+      expect.objectContaining({ appVersion: '1.4.2', model: CLAUDE_MODEL, claudeVia: 'anthropic', claudeSpeed: 'fast' })
     );
   });
 

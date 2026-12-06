@@ -12,6 +12,7 @@ import {
   FULL_RUN_COOLDOWN_MS,
   LIVE_EVAL_STATE_DIR,
 } from './guard.js';
+import { CLAUDE_MODEL } from '../../../../api/_utils.js';
 
 // Offline, always runs. The live runners consult this module before the
 // first API call (2026-09-16: nine unguarded runs at ~$4–5 each emptied the
@@ -38,17 +39,24 @@ describe('countCalls', () => {
 });
 
 describe('estimateUsd', () => {
-  it('prices an uncached Opus 4.8 call at ~6.25K in / ~200 out', () => {
-    // 6250 × $5/M + 200 × $25/M = $0.03125 + $0.005 = $0.03625
-    expect(estimateUsd({ calls: 1, cached: false })).toBeCloseTo(0.03625, 4);
+  // Decision 010: Opus 5.5, fast mode by default. Shape measured 2026-12-06:
+  // a 7,125-token OCR prompt, ~300 tokens of label, ~300 out incl. thinking.
+  it('prices an uncached fast Opus 5.5 call at ~7.4K in / ~300 out', () => {
+    // 7400 × $8/M + 300 × $40/M = $0.0592 + $0.012 = $0.0712
+    expect(estimateUsd({ calls: 1, cached: false })).toBeCloseTo(0.0712, 4);
   });
   it('is roughly 4× cheaper per call with the static prompt cached', () => {
-    // 6000 × $0.50/M + 250 × $5/M + 200 × $25/M = $0.00925 vs $0.03625 uncached
+    // 7100 × $0.40/M + 300 × $8/M + 300 × $40/M = $0.01724 vs $0.0712 uncached
     const uncached = estimateUsd({ calls: 100, cached: false });
     const cached = estimateUsd({ calls: 100, cached: true });
-    expect(cached).toBeCloseTo(0.925, 3);
+    expect(cached).toBeCloseTo(1.724, 3);
     expect(cached).toBeLessThan(uncached / 3.5);
     expect(cached).toBeGreaterThan(uncached / 4.5);
+  });
+  it('prices standard speed at half of fast', () => {
+    // 7100 × $0.20/M + 300 × $4/M + 300 × $20/M = $0.00862
+    expect(estimateUsd({ calls: 1, cached: true, speed: 'standard' })).toBeCloseTo(0.00862, 5);
+    expect(estimateUsd({ calls: 1, cached: false, speed: 'standard' })).toBeCloseTo(0.0356, 4);
   });
 });
 
@@ -116,10 +124,18 @@ describe('guardLiveRun (what the runners call at collection)', () => {
     const runs = guardLiveRun({ key: 'gf-claim', cases: CASES, stateDir: tmpState(), env: {}, log: (l) => lines.push(l) });
     expect(runs).toEqual(sampleRuns({ full: false }));
     expect(lines).toHaveLength(1);
-    // 5 sampled + 1 cache warm-up; cached = 5 × $0.00925 + 1 × $0.03625, uncached = 6 × $0.03625
-    expect(lines[0]).toMatch(/6 Opus 4\.8 calls \(incl\. 1 cache warm-up\)/);
-    expect(lines[0]).toMatch(/\$0\.08 with the prompt cached \(≈ \$0\.22 uncached; less under a -t filter\)/);
+    // 5 sampled + 1 cache warm-up; cached = 5 × $0.01724 + 1 × $0.0712, uncached = 6 × $0.0712
+    expect(lines[0]).toMatch(new RegExp(`6 ${CLAUDE_MODEL} calls at fast speed \\(incl\\. 1 cache warm-up\\)`));
+    expect(lines[0]).toMatch(/\$0\.16 with the prompt cached \(≈ \$0\.43 uncached; less under a -t filter\)/);
     expect(lines[0]).toMatch(/single sample/);
+  });
+
+  it('prices the run at the speed CLAUDE_SPEED selects, as callClaude will send it', () => {
+    const lines = [];
+    guardLiveRun({ key: 'gf-claim', cases: CASES, stateDir: tmpState(), env: { CLAUDE_SPEED: 'standard' }, log: (l) => lines.push(l) });
+    // cached = 5 × $0.00862 + 1 × $0.0356, uncached = 6 × $0.0356
+    expect(lines[0]).toMatch(/at standard speed/);
+    expect(lines[0]).toMatch(/\$0\.08 with the prompt cached \(≈ \$0\.21 uncached/);
   });
 
   it('prices a Jev runner as Jev calls: no Opus, no warm-up (decision 007)', () => {

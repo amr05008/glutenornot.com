@@ -7,15 +7,46 @@ let rateLimitMap = new Map();
 const RATE_LIMIT = 50;
 const RATE_LIMIT_WINDOW = 24 * 60 * 60 * 1000; // 24 hours in ms
 
-const CLAUDE_MODEL = 'claude-opus-4-8';
+// Decision 010 (2026-12-06): Opus 5.5 in fast mode. Opus 5.5 always thinks
+// (it rejects `thinking: disabled`), so effort is the control; the API default
+// is `medium`, and `low` kept the probe's thinking short (mean 12 tokens on
+// barcode records, 92 on real labels) with no false-safe. Fast mode
+// writes the reply up to 2.5× faster at 2× the price: the probe's p50 fell from
+// 2.9 s to 0.95 s on barcodes and 2.6 s to 1.2 s on photos.
+const CLAUDE_MODEL = 'claude-opus-5-5';
+const CLAUDE_EFFORT = 'low';
 const CLAUDE_API_URL = 'https://api.anthropic.com/v1/messages';
+
+/**
+ * The speed CLAUDE_SPEED selects: unset (or empty) means `fast`; `standard`
+ * turns fast mode off, as a kill switch (env changes need a redeploy). Any
+ * other value is read as `standard`: a typo should cost speed, never money.
+ */
+function claudeSpeed(raw = process.env.CLAUDE_SPEED) {
+  const v = String(raw ?? '').trim().toLowerCase();
+  if (v === '' || v === 'fast') return 'fast';
+  return 'standard';
+}
+
+/**
+ * The request fields every direct Anthropic call carries beyond model,
+ * max_tokens and messages: the effort, and `speed` only when fast. Shared
+ * with the deep health check so the canary asks for exactly what a scan
+ * asks for. Never sent to OpenRouter (fast mode isn't offered on Bedrock or
+ * Vertex).
+ */
+function claudeRequestFields(speed) {
+  return { output_config: { effort: CLAUDE_EFFORT }, ...(speed === 'fast' ? { speed: 'fast' } : {}) };
+}
 
 // Fallback route (decision 008): when the direct call fails, the same model
 // answers through OpenRouter's Anthropic-compatible Messages endpoint — "same
 // brain, different pipe", so the verdict rules and their evals still hold.
 // OpenRouter spells the version with a dot; a test keeps it paired with
-// CLAUDE_MODEL. Off unless OPENROUTER_API_KEY is set.
-const OPENROUTER_MODEL = 'anthropic/claude-opus-4.8';
+// CLAUDE_MODEL. Off unless OPENROUTER_API_KEY is set. It runs at the model's
+// default effort and standard speed (decision 010): slower, but it only
+// answers when the direct route can't.
+const OPENROUTER_MODEL = 'anthropic/claude-opus-5.5';
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/messages';
 // Bedrock and Vertex only: neither goes through Anthropic's own keys, billing
 // or front door, which is what failed on 2026-09-16, 09-24 and 09-29. No
@@ -83,7 +114,8 @@ function _truncate(str, max = 300) {
  * 6,078 was the OCR CLAUDE_PROMPT (verified live: call 1 cache_creation 6078,
  * call 2 cache_read 6078, 43 uncached). Cached reads bill at 0.1× (write
  * 1.25× once per 5 min), so a scan costs ~4× less — and the live evals with it.
- * Opus 4.8 caches prefixes of 1024+ tokens; both prompts clear that.
+ * Opus 5.5 caches prefixes of 512+ tokens; both prompts clear that. A switch
+ * between fast and standard speed starts a separate cache entry.
  */
 function buildCachedContent(staticText, dynamicText) {
   return [
@@ -129,8 +161,15 @@ async function _requestText({ url, headers, body, fetchImpl, attemptTimeoutMs })
 
   if (response.ok) {
     const data = await response.json().catch(() => null);
+    // Decision 010: Opus 5.5's safety classifiers can decline (HTTP 200,
+    // stop_reason "refusal"). Whatever text came before the decline is not a
+    // verdict, so it reads as no answer — `empty`, which the fallback takes —
+    // with the category in the log.
+    if (data && data.stop_reason === 'refusal') {
+      throw new ClaudeError('empty', response.status, `refusal: ${data.stop_details?.category ?? 'unknown'}`);
+    }
     // Find the first text block rather than assuming content[0] — resilient
-    // to any non-text blocks a future model/config might prepend.
+    // to the thinking blocks Opus 5.5 can put first.
     const blocks = (data && Array.isArray(data.content)) ? data.content : [];
     const textBlock = blocks.find((b) => b && b.type === 'text' && b.text);
     const text = textBlock && textBlock.text;
@@ -145,7 +184,8 @@ async function _requestText({ url, headers, body, fetchImpl, attemptTimeoutMs })
         outputTokens: data.usage && data.usage.output_tokens,
       });
     }
-    return { text, provider: data.provider };
+    // usage.speed is the speed that actually ran (`fast` or `standard`).
+    return { text, provider: data.provider, speed: data.usage?.speed };
   }
 
   const status = response.status;
@@ -166,8 +206,10 @@ async function _requestText({ url, headers, body, fetchImpl, attemptTimeoutMs })
  * OPENROUTER_API_KEY is set — one attempt at the same model through
  * OpenRouter if the direct call fails (decision 008).
  *
- * Returns `{ text, via }`: the assistant's text, and `'anthropic'` or
- * `'openrouter'` for the route that answered. On failure throws the direct
+ * Returns `{ text, via, speed }`: the assistant's text, `'anthropic'` or
+ * `'openrouter'` for the route that answered, and the speed that ran
+ * (`fast` | `standard`, from the response's usage; undefined when the reply
+ * didn't say). On failure throws the direct
  * call's {@link ClaudeError} (the fallback's own failure is only logged), whose
  * `kind` distinguishes a transient overload (worth a retry) from a persistent
  * key/billing/request problem (not worth retrying) — so callers and
@@ -185,11 +227,11 @@ async function callClaude({ maxTokens, content }, options = {}) {
 
   let primaryError;
   try {
-    const { text } = await _callAnthropic({ maxTokens, messages }, {
+    const { text, speed } = await _callAnthropic({ maxTokens, messages }, {
       retryDeadlineMs: fallbackKey ? CLAUDE_RETRY_DEADLINE_WITH_FALLBACK_MS : CLAUDE_RETRY_DEADLINE_MS,
       ...options,
     });
-    return { text, via: 'anthropic' };
+    return { text, via: 'anthropic', speed };
   } catch (err) {
     if (!fallbackKey || !FALLBACK_KINDS.has(err.kind)) throw err;
     primaryError = err;
@@ -197,7 +239,7 @@ async function callClaude({ maxTokens, content }, options = {}) {
 
   const { fetchImpl = fetch, attemptTimeoutMs = CLAUDE_ATTEMPT_TIMEOUT_MS } = options;
   try {
-    const { text, provider } = await _requestText({
+    const { text, provider, speed } = await _requestText({
       url: OPENROUTER_API_URL,
       headers: {
         'Content-Type': 'application/json',
@@ -213,7 +255,7 @@ async function callClaude({ maxTokens, content }, options = {}) {
       provider,
       primary: describeClaudeError(primaryError),
     });
-    return { text, via: 'openrouter' };
+    return { text, via: 'openrouter', speed };
   } catch (fallbackError) {
     console.error('OpenRouter fallback failed too', {
       primary: describeClaudeError(primaryError),
@@ -241,6 +283,7 @@ async function _callAnthropic(
 
   let lastError = null;
   const startedAt = Date.now();
+  let speed = claudeSpeed();
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (attempt > 0) {
@@ -263,11 +306,23 @@ async function _callAnthropic(
           'x-api-key': apiKey,
           'anthropic-version': '2023-06-01',
         },
-        body: { model: CLAUDE_MODEL, max_tokens: maxTokens, messages },
+        body: { model: CLAUDE_MODEL, max_tokens: maxTokens, messages, ...claudeRequestFields(speed) },
         fetchImpl,
         attemptTimeoutMs,
       });
     } catch (err) {
+      // Decision 010: fast mode is an optimization, never a reason a scan
+      // fails. Its own rate limit (429), or a request the API won't take at
+      // fast speed — a 400 (fast mode withdrawn, as it was from Opus 4.8 on
+      // 2026-11-30) or a 403 (the org losing access) — drops it for the rest
+      // of this call. If the standard-speed attempt fails the same way, the
+      // request itself was the problem, and that error surfaces as usual.
+      if (speed === 'fast' && (err.status === 429 || err.status === 403 || err.kind === 'bad_request')) {
+        console.warn('Claude fast mode refused; retrying at standard speed', describeClaudeError(err));
+        speed = 'standard';
+        lastError = err;
+        continue;
+      }
       // Only a transient failure is worth another attempt.
       if (err.kind !== 'overloaded') throw err;
       lastError = err;
@@ -437,6 +492,9 @@ export {
   RATE_LIMIT,
   RATE_LIMIT_WINDOW,
   CLAUDE_MODEL,
+  CLAUDE_EFFORT,
+  claudeSpeed,
+  claudeRequestFields,
   OPENROUTER_MODEL,
   OPENROUTER_API_URL,
   OPENROUTER_PROVIDER,

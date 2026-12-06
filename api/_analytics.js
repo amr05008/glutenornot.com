@@ -51,7 +51,7 @@ function normalizeRetakeAfter(raw) {
  * Build the PostHog event properties for a scan, omitting absent optional fields.
  * Pure — no I/O.
  */
-function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSource, platform, appVersion, model, claudeVia, country, region, city, confidence, hadIngredientData, gfLabelPresent, imageKb, ocrChars, gfClaimPresent, listGate, cautionReason, retakeReason, retakeAfter, retakeWithheld, listHeadingWord, ocrMs, claudeMs, totalMs, engine, jevOutcome, jevVia, jevMs, lookupMs } = {}) {
+function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSource, platform, appVersion, model, claudeVia, claudeSpeed, country, region, city, confidence, hadIngredientData, gfLabelPresent, imageKb, ocrChars, gfClaimPresent, listGate, cautionReason, retakeReason, retakeAfter, retakeWithheld, listHeadingWord, ocrMs, claudeMs, totalMs, engine, jevOutcome, jevVia, jevMs, lookupMs } = {}) {
   const props = { method, verdict };
   if (mode != null) props.mode = mode;
   if (detectedLanguage != null) props.detected_language = detectedLanguage;
@@ -70,6 +70,10 @@ function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSour
   // didn't serve the verdict. Its `openrouter` count is how often the primary
   // was down while users still got a verdict.
   if (claudeVia != null) props.claude_via = claudeVia;
+  // Decision 010: the speed that answered the Claude call, from the API's own
+  // usage block — `fast`, or `standard` when CLAUDE_SPEED turned fast mode off
+  // or a fast request was refused and retried. Anything else is dropped.
+  if (claudeSpeed === 'fast' || claudeSpeed === 'standard') props.claude_speed = claudeSpeed;
   // Barcode path only (decision 007): which engine's verdict the user saw —
   // `claude`, or `jev` when the fast path served it. Absent when no engine
   // ran (no ingredient data) and on OCR scans.

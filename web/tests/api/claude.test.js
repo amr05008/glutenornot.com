@@ -5,6 +5,8 @@ import {
   describeClaudeError,
   ClaudeError,
   CLAUDE_MODEL,
+  CLAUDE_EFFORT,
+  claudeSpeed,
   buildCachedContent,
   OPENROUTER_MODEL,
   OPENROUTER_API_URL,
@@ -322,7 +324,7 @@ describe('callClaude OpenRouter fallback', () => {
   const status = (s, text = '') => () => makeResponse({ ok: false, status: s, text });
 
   it('pairs the fallback model with CLAUDE_MODEL', () => {
-    // OpenRouter spells the version with a dot: claude-opus-4-8 → anthropic/claude-opus-4.8.
+    // OpenRouter spells the version with a dot: claude-opus-5-5 → anthropic/claude-opus-5.5.
     expect(OPENROUTER_MODEL).toBe(`anthropic/${CLAUDE_MODEL.replace(/-(\d+)-(\d+)$/, '-$1.$2')}`);
   });
 
@@ -390,10 +392,12 @@ describe('callClaude OpenRouter fallback', () => {
 
   // Our own malformed request fails on any pipe; masking it helps no one.
   it('does not fall back on a bad_request', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fetchImpl = routedFetch(status(400, 'messages: field required'), () => okWithText('fallback'));
     await expect(callClaude({ maxTokens: 8, content: 'hi' }, { fetchImpl, ...fast }))
       .rejects.toMatchObject({ kind: 'bad_request' });
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    // Fast mode is dropped once (decision 010), then the error surfaces; OpenRouter is never asked.
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([ANTHROPIC, ANTHROPIC]);
   });
 
   it('surfaces the Anthropic error when OpenRouter fails too', async () => {
@@ -533,5 +537,161 @@ describe('callClaude with block content', () => {
     await callClaude({ maxTokens: 16, content }, { fetchImpl, ...fast });
     const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
     expect(body.messages).toEqual([{ role: 'user', content }]);
+  });
+});
+
+// Decision 010: Opus 5.5 always thinks, so effort is set explicitly (the API
+// default is medium), and fast mode is on unless CLAUDE_SPEED says otherwise.
+// Fast mode is an optimization: when it's refused, the scan runs at standard
+// speed instead of failing.
+describe('claudeSpeed', () => {
+  it.each([
+    [undefined, 'fast'],
+    ['', 'fast'],
+    ['fast', 'fast'],
+    [' FAST ', 'fast'],
+    ['standard', 'standard'],
+    ['Standard', 'standard'],
+    // Anything else is a typo: read it as the cheaper speed, never as fast.
+    ['off', 'standard'],
+    ['turbo', 'standard'],
+    ['true', 'standard'],
+  ])('reads CLAUDE_SPEED=%j as %s', (raw, expected) => {
+    expect(claudeSpeed(raw)).toBe(expected);
+  });
+});
+
+describe('callClaude on Opus 5.5 (decision 010)', () => {
+  beforeEach(() => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+    vi.stubEnv('CLAUDE_SPEED', '');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  const bodyOf = (fetchImpl, i) => JSON.parse(fetchImpl.mock.calls[i][1].body);
+  const okWithSpeed = (text, speed) =>
+    makeResponse({ ok: true, status: 200, json: { content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { speed } } });
+  const failing = (status, text = '') => makeResponse({ ok: false, status, text });
+
+  it('pins Opus 5.5 at low effort', () => {
+    expect(CLAUDE_MODEL).toBe('claude-opus-5-5');
+    expect(CLAUDE_EFFORT).toBe('low');
+  });
+
+  it('asks for low effort and fast mode by default', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(okWithSpeed('ok', 'fast'));
+    await callClaude({ maxTokens: 4096, content: 'hi' }, { fetchImpl, ...fast });
+    expect(bodyOf(fetchImpl, 0)).toMatchObject({
+      model: CLAUDE_MODEL,
+      max_tokens: 4096,
+      output_config: { effort: 'low' },
+      speed: 'fast',
+    });
+  });
+
+  it('leaves fast mode out at CLAUDE_SPEED=standard, keeping low effort', async () => {
+    vi.stubEnv('CLAUDE_SPEED', 'standard');
+    const fetchImpl = vi.fn().mockResolvedValue(okWithSpeed('ok', 'standard'));
+    await callClaude({ maxTokens: 4096, content: 'hi' }, { fetchImpl, ...fast });
+    const body = bodyOf(fetchImpl, 0);
+    expect(body.output_config).toEqual({ effort: 'low' });
+    expect('speed' in body).toBe(false);
+  });
+
+  it('returns the speed that answered, from usage', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(okWithSpeed('ok', 'fast'));
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast });
+    expect(result).toEqual({ text: 'ok', via: 'anthropic', speed: 'fast' });
+  });
+
+  it('retries at standard speed when fast mode is rate limited (429)', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(failing(429, 'rate_limit_error'))
+      .mockResolvedValueOnce(okWithSpeed('ok', 'standard'));
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast });
+    expect(result).toEqual({ text: 'ok', via: 'anthropic', speed: 'standard' });
+    expect(bodyOf(fetchImpl, 0).speed).toBe('fast');
+    expect('speed' in bodyOf(fetchImpl, 1)).toBe(false);
+    expect(bodyOf(fetchImpl, 1).output_config).toEqual({ effort: 'low' });
+    expect(warnSpy).toHaveBeenCalledWith('Claude fast mode refused; retrying at standard speed', expect.objectContaining({ status: 429 }));
+  });
+
+  it('retries once at standard speed when a fast request is a bad request (fast mode withdrawn)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(failing(400, 'invalid_request_error: speed is not supported'))
+      .mockResolvedValueOnce(okWithSpeed('ok', 'standard'));
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast });
+    expect(result.text).toBe('ok');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect('speed' in bodyOf(fetchImpl, 1)).toBe(false);
+  });
+
+  it('retries at standard speed when fast mode is forbidden (403), before any fallback', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(failing(403, 'permission_error'))
+      .mockResolvedValueOnce(okWithSpeed('ok', 'standard'));
+    const result = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast });
+    expect(result).toEqual({ text: 'ok', via: 'anthropic', speed: 'standard' });
+    expect('speed' in bodyOf(fetchImpl, 1)).toBe(false);
+  });
+
+  it('does not retry a 401 (a bad key) at standard speed', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(failing(401, 'invalid x-api-key'));
+    await expect(callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast }))
+      .rejects.toMatchObject({ kind: 'auth', status: 401 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('surfaces a bad request that fails at standard speed too, without a third call', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchImpl = vi.fn().mockResolvedValue(failing(400, 'invalid_request_error'));
+    await expect(callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast }))
+      .rejects.toMatchObject({ kind: 'bad_request' });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a standard-speed bad request', async () => {
+    vi.stubEnv('CLAUDE_SPEED', 'standard');
+    const fetchImpl = vi.fn().mockResolvedValue(failing(400, 'invalid_request_error'));
+    await expect(callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast }))
+      .rejects.toMatchObject({ kind: 'bad_request' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a spend limit at standard speed', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(failing(400, 'You have reached your specified API usage limits.'));
+    await expect(callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast }))
+      .rejects.toMatchObject({ kind: 'credit' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps fast mode on an overload (529), which is not about fast mode', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(failing(529))
+      .mockResolvedValueOnce(okWithSpeed('ok', 'fast'));
+    await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast });
+    expect(bodyOf(fetchImpl, 1).speed).toBe('fast');
+  });
+
+  it('treats a safety refusal as no answer, naming its category', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(makeResponse({
+      ok: true,
+      status: 200,
+      json: {
+        content: [{ type: 'text', text: '{"verdict": "sa' }],
+        stop_reason: 'refusal',
+        stop_details: { type: 'refusal', category: 'bio', explanation: null },
+      },
+    }));
+    const err = await callClaude({ maxTokens: 16, content: 'hi' }, { fetchImpl, ...fast }).catch((e) => e);
+    expect(err).toMatchObject({ name: 'ClaudeError', kind: 'empty' });
+    expect(err.detail).toMatch(/refusal.*bio/);
   });
 });

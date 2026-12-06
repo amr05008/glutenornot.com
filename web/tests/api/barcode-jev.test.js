@@ -55,7 +55,7 @@ function jevOk(scores) {
 }
 
 function claudeOk(analysis) {
-  return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(analysis) }] }) };
+  return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(analysis) }], usage: { speed: 'fast' } }) };
 }
 
 /**
@@ -126,7 +126,7 @@ describe('JEV_MODE=off (the default): today\'s verdict path, plus the engine and
     expect(res.body.explanation).toBe('Claude: nothing to worry about.');
     expect(res.body.engine).toBe('claude');
     const props = trackScan.mock.calls[0][0];
-    expect(props).toMatchObject({ method: 'barcode', engine: 'claude', model: CLAUDE_MODEL, claudeVia: 'anthropic', verdict: 'safe' });
+    expect(props).toMatchObject({ method: 'barcode', engine: 'claude', model: CLAUDE_MODEL, claudeVia: 'anthropic', claudeSpeed: 'fast', verdict: 'safe' });
     expect(props.lookupMs).toEqual(expect.any(Number));
     expect(props.claudeMs).toEqual(expect.any(Number));
     expect(props.totalMs).toEqual(expect.any(Number));

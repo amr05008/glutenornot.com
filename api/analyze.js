@@ -625,6 +625,7 @@ export default async function handler(req, res) {
       appVersion,
       model: CLAUDE_MODEL,
       claudeVia: served.via,
+      claudeSpeed: served.speed,
       method: 'ocr',
       mode: analysis.mode,
       verdict: analysis.verdict,
@@ -831,11 +832,16 @@ function parseClaudeResponse(content) {
  * route that answered (`anthropic` or `openrouter`, decision 008).
  */
 async function analyzeWithClaude(ocrText, served = {}) {
-  const { text, via } = await callClaude({
-    maxTokens: 4096, // headroom for the Opus 4.7+ tokenizer (~1–1.35× Sonnet 4.6 counts); menu responses have the least room
+  const { text, via, speed } = await callClaude({
+    // Thinking counts toward max_tokens on Opus 5.5 (decision 010). On
+    // 2026-12-06 the longest label reply was 662 tokens with its thinking, and
+    // a 31-dish menu wrote 2,276 (no thinking), so 8192 leaves a menu twice
+    // that long room to finish. Only what's written is billed.
+    maxTokens: 8192,
     content: buildCachedContent(CLAUDE_PROMPT, `### OCR Text:\n${ocrText}`),
   });
   served.via = via;
+  served.speed = speed;
 
   return parseClaudeResponse(text);
 }

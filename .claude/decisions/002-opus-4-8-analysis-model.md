@@ -1,7 +1,7 @@
 # 002 — Analysis model: Opus 4.8 (supersedes the 2026-06-18 "stay on Sonnet" call)
 
 **Date**: 2026-07-19
-**Status**: Accepted (Aaron's call, 2026-07-19)
+**Status**: Accepted (Aaron's call, 2026-07-19). The model choice is superseded by decision 010 (Opus 5.5 in fast mode, 2026-12-06); the case for an Opus-tier verdict model still stands.
 
 ## Context
 
