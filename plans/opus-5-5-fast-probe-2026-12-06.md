@@ -1,6 +1,6 @@
 # Probe: is Opus 5.5 with fast mode faster than Opus 4.8 for a scan?
 
-**Date**: 2026-12-06. **Status**: probe run 2026-12-06 ($1.58), approved by Aaron. He approved the PR the same day; the decision is 010 (`.claude/decisions/010-opus-5-5-fast-mode.md`), which also records the menu check, the ping tests and what the PR changed.
+**Date**: 2026-12-06. **Status**: SHIPPED. PR #56 merged as `0a71560` and went live 2026-12-06 17:37 UTC; what's left to read is in decision 010's "Verify after deploy". The probe ran 2026-12-06 ($1.58), approved by Aaron. He approved the PR the same day; the decision is 010 (`.claude/decisions/010-opus-5-5-fast-mode.md`), which also records the menu check, the ping tests and what the PR changed.
 **Question**: does `claude-opus-5-5` at `effort: low` with `speed: "fast"` answer a scan clearly faster than today's `claude-opus-4-8`, with the same verdicts, at a cost the prod workspace cap can carry?
 
 ## Decisions and toggles
