@@ -8,7 +8,7 @@ Step-by-step to build and ship a new iOS version. Mirrors the proven
 
 ## ✅ v1.5.2 build 2 LIVE since 2026-11-23 16:24:37 UTC (submitted 2026-11-22 ~9:16 pm ET, 2026-11-23 ~02:16 UTC)
 
-**Live:** the App Store released build 2 on 2026-11-23 at 16:24:37 UTC. That's its `currentVersionReleaseDate`, read 2026-12-06. The other two checks below (Sentry, barcode scans per session) are still open.
+**Live:** the App Store released build 2 on 2026-11-23 at 16:24:37 UTC. That's its `currentVersionReleaseDate`, read 2026-12-06. **The post-release watch is done (2026-12-06): Sentry is clean, barcode scans per session didn't rise, and the zoom needs no tuning.** Results are below.
 
 **What's in it:** the close-focus camera zoom (PR #52, issue #50). `CameraView`
 gets `zoom` 0.1 as a fresh 0→zoom transition 750 ms after the camera is ready,
@@ -25,10 +25,24 @@ then fills the reticle from a distance the wide lens can focus at.
   almost 30 GB (the disk was at 97%). The smoke build launched on the iOS 27
   simulator the day before, and the release source differs from it only by
   the version files and a comment.
-- **After it goes public:** read its release time from `currentVersionReleaseDate`,
-  then check Sentry `glutenornot-mobile` for anything from the camera screen,
-  and whether barcode scans per session rise on 1.5.2. If the zoom needs
-  tuning, the constant is `CLOSE_FOCUS_ZOOM` in `app/index.tsx`.
+- **Post-release watch (done 2026-12-06, 13 days after release):**
+  - **Sentry `glutenornot-mobile`:** no events from either 1.5.2 build, at
+    error or warning level, and none from any version since 2026-11-23.
+  - **Barcode scans per session didn't rise:** 1.49 on 1.5.1, 1.51 on 1.5.2.
+    Sessions that scanned a barcode took 2.03 tries on 1.5.1 and 1.84 on
+    1.5.2. Barcodes found: 90% and 87%, the gap being `not_found` (product not
+    in the database). So `CLOSE_FOCUS_ZOOM` in `app/index.tsx` stays at 0.1.
+  - **How it was counted:** a session is one `distinct_id`'s `scan` and
+    `scan_failed` events on one version with no gap over 30 minutes, counted
+    from each version's public release. Left out: `1.5.2-rc.smoke`, one scan
+    before release, and Aaron's four test scans on 2026-12-06 ~17:39 UTC.
+    That's 168 sessions on 1.5.1 and 118 on 1.5.2.
+  - **Photos per session fell (1.45 to 0.82), but not from the zoom alone.**
+    One retake per scan (PR #46, 2026-11-08) and the list-end note (PR #53,
+    2026-11-22) both cut repeat photos in the same weeks.
+  - **Issue #50's symptom didn't measurably move:** `incomplete` cautions on
+    photos went from 45% (103 of 229) to 42% (40 of 96), within noise, and the
+    median read stayed at 798 characters. Nothing got worse.
 
 **Runbook lessons (1.5.2):**
 - **Upload fails with "PLA Update available" and "No signing certificate
