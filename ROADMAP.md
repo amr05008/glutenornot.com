@@ -146,6 +146,7 @@ A prioritized todo list for improving the GlutenOrNot monorepo (web PWA + React 
 - [ ] **Haptic feedback**: Vibrate on verdict (success/warning patterns)
 - [ ] **Dark mode**: Match system preference (see also the light/dark toggle under Visual Polish; dark mode is undesigned — Clinic design system has no formal dark spec)
 - [ ] **User accounts**: Sync history across devices (lower priority)
+- [ ] **Parked (2026-12-15): on-device OCR with Apple Vision.** Reading the label on the phone would skip the photo upload and the Google Cloud Vision call. Built and reviewed on two local branches (`feat/on-device-ocr-api`, `feat/on-device-ocr-ios`), never merged. An offline test on 16 real label photos stopped it: only 8 would have stayed on-device, and Apple Vision misread grain words at full resolution ("Oats" as "Dats", "WHEAT" as "WHAT") and dropped ingredient lines on one photo. **Revisit trigger:** worth one more test only with on-device OCR run on a 1024 px image, where every grain misread came out right. Details: `.claude/sessions/2026-12-15-investigate-on-device-ocr.md`.
 
 ### Product Database (Future — builds on barcode scanning)
 - [ ] Cache barcode → verdict mappings for instant repeat lookups
