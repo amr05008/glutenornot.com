@@ -181,7 +181,7 @@ On the barcode path, for Open Food Facts records only:
       safes was a false "ham" inside "Champions".
   - Stage 1 is unaffected, because it never serves a Jev `safe`.
   - **Built 2026-11-07, shipped 2026-11-08** (PR #47, merged as `6f64f1f`):
-    - `nameMarksMeat` in `decideFastPath` is the last check before `safe`, and a hit is recorded as `jev_via = meat_name`;
+    - `nameMarksMeat` in `decideFastPath` was then the last check before `safe`, and a hit is recorded as `jev_via = meat_name`;
     - Pi's review took 3 rounds. Rounds 1 and 2 found missing species names and non-English plurals (Entenfond, Canards confits, Conigli). The vocabulary became a per-language singular-and-plural matrix in the tests;
     - on the 996-record replay it held 1 of 167 settled safes ("Bunte Pepperoni", German for peppers), and unsafe was unchanged;
     - `api/ENGINES.md` has the details.
@@ -193,12 +193,12 @@ On the barcode path, for Open Food Facts records only:
     a food made with a gluten grain) and `single_item` (the list holds one
     item). They cost 14 of 162 replayed safes; unsafe was unchanged.
   - With names isolated (lists swapped, tags cleared, scores forced clear), the
-    name checks hold 288 of the bake-off's 404 named gluten products (71%). The
+    name checks hold 289 of the bake-off's 404 named gluten products (72%). The
     rest include brand-only names, vague descriptions and foods the list
     doesn't know.
   - Aaron kept `JEV_MODE=full` while this was fixed (2026-12-16), given how
     few scans there are, instead of F5's step back to `unsafe`.
-  - 4 of the 19 still settle `safe` (a sub-list on its own, or a missing start
+  - 3 of the 19 still settle `safe` (a sub-list on its own, or a missing start
     under a neutral name). `api/ENGINES.md` has the details.
 - **A second engine**: every future verdict rule is written in the prompt and
   checked against this rule. A rule that changes what `safe` means must also

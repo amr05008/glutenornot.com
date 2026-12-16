@@ -1195,12 +1195,14 @@ const NOT_SAUCE_FOR =
   '(?<!(?<!\\p{L})(?:salsas?|sauces?|sugo|so(?:ß|ss)e|saus|molhos?) (?:for|para|pour|per|fur|voor) )';
 const GRAIN_NAME_WORDS = [
   // English
+  '\\p{L}+breads?', 'shortcakes?', 'hotcakes?', 'teacakes?', 'plumcakes?', 'pittas?', 'crumpets?', 'rusks?', 'wholemeal', 'pop tarts?',
+  'eclairs?', 'profiteroles?', 'baklavas?', 'pierogis?', 'calzon[ei]s?', 'croque (?:monsieur|madame)',
   'breadsticks?', 'shortbreads?', 'sourdoughs?', '(?<!tootsie )rolls', 'yorkshire puddings?', 'digestives?',
-  '(?:ginger|brandy) ?snaps?', '(?:ice cream|sundae|waffle|sugar) cones?', 'fish (?:sticks?|fingers?)', 'fish (?:&|and|n) chips',
+  '(?:ginger|brandy) ?snaps?', '(?:ice cream|sundae|waffle|sugar) cones?', 'fish (?:sticks?|fingers?)', 'fish ?(?:&|and|n|[\'’]n[\'’]?) ?chips',
   'nuggets?', 'onion rings?', 'tempura', 'toasts?', 'tiramisu', 'multigrain', 'tabbouleh', 'krapfen',
   'breads?', 'loaf', 'loaves', 'buns?', '(?:dinner|bread|egg|spring|cinnamon|crescent) rolls?', 'bagels?', 'baguettes?',
   'croissants?', 'ciabattas?', 'pitas?', 'naans?', 'tortillas?', 'wraps?', 'croutons?', '(?:pie |pizza )?crusts?', 'doughs?',
-  `(?<!(?<!\\p{L})(?:queso|formaggio) (?:de|a) )${NOT_SAUCE_FOR}pastas?${NOT_A_PASTE}`, 'spaghettis?', 'macaronis?', 'mac (?:&|and|n|\'n\'?) cheese', 'lasagn(?:a|e)s?', 'raviolis?',
+  `(?<!(?<!\\p{L})(?:queso|formaggio) (?:de|a) )${NOT_SAUCE_FOR}pastas?${NOT_A_PASTE}`, 'spaghettis?', 'macaronis?', 'mac ?(?:&|and|n|[\'’]n[\'’]?) ?cheese', 'lasagn(?:a|e)s?', 'raviolis?',
   'tortellinis?', 'pennes?', 'linguin[ei]', 'fettuccin[ei]', 'rigatoni', 'fusilli', 'vermicelli', 'ramen', 'udon',
   'noodles?', 'dumplings?', 'gyozas?', 'potstickers?', 'wontons?', 'cookies?', 'biscuits?', 'crackers?', 'pretzels?',
   'wafers?', '(?<!(?<!\\p{L})rice )cakes?', 'cupcakes?', 'cheesecakes?', 'muffins?', 'brownies?', 'dough?nuts?', 'donuts?',
@@ -1220,6 +1222,8 @@ const GRAIN_NAME_WORDS = [
   'esparguete', 'harinas?', 'farinhas?', 'empanad(?:a|illa)s?', 'rebozad[oa]s?', 'empanad[oa]s?', 'croquet(?:as?|es)', 'churros?',
   'cervezas?', 'cerves(?:a|es)', 'cervejas?', 'cereais', 'regaliz', 'bolachas?', 'biscoitos?', 'bolos?', 'massas?', 'torradas?',
   // Italian
+  'farfalle', 'conchiglie', 'bucatini', 'paccheri', 'ziti', 'cannelloni', 'manicotti', 'pappardelle', 'tagliolini', 'ditalini',
+  'stelline', 'agnolotti', 'cappelletti', 'mezzelune', 'fregola', 'merendin[ae]', 'panzerott[oi]',
   'pani', 'grano duro', 'pizzett[ae]', 'frollin[oi]', 'grissinett[oi]', 'tarallin[oi]', 'colomb[ae]', 'cantucc(?:i|ini)', 'krumiri',
   'tramezzin[oi]', 'sfogliatin[ae]', 'tortin[oi]', 'fres(?:e|elle)', 'pins[ae]', 'savoiardi', 'passatelli',
   'pane', 'panin[oi]', 'grissin[oi]', 'biscottat[ei]', 'biscott[oi]', 'tarall[oi]', 'tarallucci', 'piadin[ae]', 'focacc(?:ia|e)',
@@ -1233,11 +1237,11 @@ const GRAIN_NAME_WORDS = [
 // (cauliflower), zonnebloemolie (sunflower oil), gebackene Bohnen (baked beans)
 // and Spanish brotes (sprouts). nameSuggestsGluten drops Küchen- (kitchen).
 const GRAIN_NAME_STEMS = [
-  'brot(?!aufstrich|belag|es(?!\\p{L}))', 'broetchen', 'brod(?!\\p{L})', 'keks', 'kuchen', 'torte', 'geback(?!en)', 'nudel', 'teig',
-  'sp(?:a|ae)tzle', 'semmel', 'breze', 'zwieback', 'wa(?:f|ff)el', 'bier', 'bretzel', 'toast(?!ed)', 'grie(?:ß|ss)', 'backfisch', '(?<!(?<!\\p{L})ge)schnitte', 'spekulatius', 'm(?:u|ue)sli', 'muesli', 'mehl',
+  'brot(?!aufstrich|belag|es(?!\\p{L}))', 'broetchen', 'brod(?!\\p{L})', 'keks', 'kuchen', 'torte', 'geback(?!en\\p{L}* bohnen)', 'nudel', 'teig',
+  'sp(?:a|ae)tzle', 'semmel', 'breze', 'zwieback', 'wa(?:f|ff)el', 'bier', 'bretzel', 'toast(?!ed)', 'grie(?:ß|ss)', 'backfisch', '(?<!(?<!\\p{L})ge)schnitte', 'spekulatius', 'pl(?:a|ae)tzchen', 'h(?:o|oe)rnchen', 'm(?:u|ue)sli', 'muesli', 'mehl',
   'paniert', 'maultasche', 'kn(?:o|oe)del', 'strudel', 'lakritz',
   'vollkorn(?!reis(?!\\p{L}))', 'volkoren(?!rijst(?!\\p{L}))', 'speculaas', 'kruidnoten', 'pepernoten', 'pastasalade', 'bitterbal',
-  'brood(?!beleg)', 'broden(?!\\p{L})', 'koek', 'beschuit', 'taart', 'gebak(?!ken)', '(?<!zonne)bloem(?!kool|en|pje)', '(?<!\\p{L})meel', 'deegwaren', 'gepaneerd',
+  'brood(?!beleg)', 'broden(?!\\p{L})', 'koek', 'beschuit', 'taart', 'gebak', '(?<!zonne)bloem(?!kool|en|pje)', '(?<!\\p{L})meel', 'deegwaren', 'gepaneerd',
 ];
 const GRAIN_NAME_PATTERN = new RegExp(
   `(?<!\\p{L})(?:${GRAIN_NAME_WORDS.join('|')})(?!\\p{L})|${GRAIN_NAME_STEMS.join('|')}`,
@@ -1250,11 +1254,12 @@ const GRAIN_NAME_PATTERN = new RegExp(
  */
 function nameSuggestsGluten(name) {
   if (typeof name !== 'string') return false;
-  // One space for any run of spaces and dashes, so "Rice-Cakes" and
-  // "Mac‑and‑cheese" read like their spaced forms. Two words hide a stem:
+  // Invisible characters go (a soft hyphen inside "Spaghetti"), and any run of
+  // spaces, dashes and joiners is one space, so "Rice-Cakes" and "Fish_Sticks"
+  // read like their spaced forms. Two words hide a stem:
   // Butterschmalz (clarified butter) has "malz", Küchenkräuter (kitchen herbs)
   // has "kuchen" once its accent is gone.
-  const words = name.normalize('NFC').toLowerCase().replace(/[\s\p{Pd}]+/gu, ' ').replace(/schmalz|(?<!\p{L})k(?:ü|ue)chen/gu, '');
+  const words = name.normalize('NFC').toLowerCase().replace(/\p{Cf}/gu, '').replace(/[\s\p{Pd}_.+/]+/gu, ' ').replace(/schmalz|(?<!\p{L})k(?:ü|ue)chen/gu, '');
   return GRAIN_NAME_PATTERN.test(stripAccents(words)) || GLUTEN_GRAIN_PATTERN.test(words) || textBlocksSafe(words);
 }
 
@@ -1263,9 +1268,11 @@ function nameSuggestsGluten(name) {
 // still the list. A note in brackets ends it too ("whey (contains milk), salt"):
 // that can only under-count, which sends the record to Claude. A glossary, so a
 // note worded some other way can still count.
-const LOW_PERCENT = '(?! ?:? ?(?:less than|(?:\\d+(?:[.,]\\d+)?|one|two) ?(?:%|percent|per cent)))';
+const LOW_PERCENT = ' ?:? ?(?:less than|(?:\\d+(?:[.,]\\d+)?|one|two) ?(?:%|percent|per cent))';
+// That clause ends a list, so one that opens with it has lost its main ingredients.
+const OPENS_WITH_LOW_PERCENT = new RegExp(`^ ?contains?${LOW_PERCENT}`, 'u');
 const NOTE_START = [
-  'may (?:also )?contain', `contains?${LOW_PERCENT}`, 'al(?:l|[.·]l)?erg\\p{L}*', 'traces?',
+  'may (?:also )?contain', `contains?(?!${LOW_PERCENT})`, 'al(?:l|[.·]l)?erg\\p{L}*', 'traces?',
   '(?:made|produced|manufactured|processed|packed|packaged|prepared) (?:in|on)', 'store', 'keep',
   'peut (?:aussi )?contenir', 'contient', 'fabrique', 'puede contener', 'contiene', 'trazas', '(?:elaborado|fabricado) en',
   'pot contenir', 'conte', 'pode conter', 'contem', 'puo contenere', 'tracce', 'prodotto in',
@@ -1304,7 +1311,8 @@ function countItems(list) {
  * - it counts as one item as written ("Candy; may contain milk, soy");
  * - it opens with the product name, and counting that name as one item,
  *   however it's punctuated, leaves nothing else;
- * - it opens with a product name that has a comma in it.
+ * - it opens with a product name that has a comma in it;
+ * - it opens with "Contains 2% or less of", the tail of a list whose start is gone.
  * Real one-ingredient foods go to Claude too. It counts separators, not
  * meaning: a description with a comma in it still reads as two items.
  */
@@ -1314,7 +1322,7 @@ function listsOneItem(text, productName) {
     .replace(/\n[\n ]*/g, '\n')
     .replace(/([,;]) ?\n/g, '$1 ')
     .replace(LIST_HEADING, '');
-  if (countItems(list) < 2) return true;
+  if (countItems(list) < 2 || OPENS_WITH_LOW_PERCENT.test(list)) return true;
 
   const name = typeof productName === 'string' ? productName : '';
   const afterName = endOfOpeningName(list, name, /\p{L}+/gu);
