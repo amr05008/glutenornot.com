@@ -157,6 +157,14 @@ On the barcode path, for Open Food Facts records only:
       clean lists every time, so the name check is the only thing holding
       them;
     - p50 99 ms, p95 172 ms from a Mac.
+  - **FULL run for the incomplete-record checks** (2026-12-16, PR #59's merge
+    gate, on `2c716ed`):
+    - 46 cases, 127 Jev samples: **0 settled false-safe** and 0 false unsafe;
+      17 cases were gated;
+    - 18 samples settled (8 safe, 10 unsafe), down from 20: BC2, expected
+      safe, now goes to Claude on its name (`grain_name`);
+    - F13 to F16 fell through on the new checks in all 5 samples each;
+    - p50 72 ms, p95 344 ms from a Mac.
 
 ## Costs and risks
 
