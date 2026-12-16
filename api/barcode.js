@@ -1276,34 +1276,46 @@ const LIST_HEADING = /^ ?(?:ingr\p{L}*|zutaten|composition|composicion|composizi
 
 const lettersOnly = (text) => stripAccents(String(text ?? '').toLowerCase()).replace(/[^\p{L}]+/gu, ' ').trim();
 
-/** The first sentence of the list itself: no heading, and cut before the entry that starts a note. */
-function firstListSentence(text) {
-  const body = stripAccents(text.toLowerCase())
-    .replace(/[^\S\n]+/g, ' ')
-    .replace(/\n[\n ]*/g, '\n')
-    .replace(/([,;]) ?\n/g, '$1 ')
-    .replace(LIST_HEADING, '');
-  const note = body.search(NOTE_PATTERN);
-  // "información sobre alérgenos": the whole entry is the note, not its tail.
-  const list = note < 0 ? body : body.slice(0, Math.max(0, body.slice(0, note).search(/[,;.\n][^,;.\n]*$/)));
-  return list.split(/\n|[.!?](?=\s|$)/).find((s) => /\p{L}/u.test(s)) || '';
+/** Where the product name ends when the list opens with it, word for word, ignoring punctuation; else 0. */
+function endOfOpeningName(list, name) {
+  const words = lettersOnly(name).split(' ').filter(Boolean);
+  let matched = 0;
+  for (const word of list.matchAll(/\p{L}+/gu)) {
+    if (word[0] !== words[matched]) return 0;
+    if (++matched === words.length) return word.index + word[0].length;
+  }
+  return 0;
 }
+
+const itemsIn = (text) => text.split(/[,;]/).filter((s) => /\p{L}/u.test(s)).length;
 
 /**
  * Is the "list" one item, like "Candy" or a product description? Jev scores
  * those as complete lists. Only the first sentence counts, up to a recognized
  * note ("Candy; may contain milk, soy"), and a decimal comma doesn't separate
- * anything. A list that opens by repeating a product name with a comma in it
- * counts as one item, whatever follows. Real
- * one-ingredient foods go to Claude too. It counts separators, not meaning: a
- * description with a comma in it still reads as two items.
+ * anything. A list that opens with the product name has that name as one item,
+ * however it's punctuated; if the name itself has a comma in it, the record is
+ * held whatever follows. Real one-ingredient foods go to Claude too. It counts
+ * separators, not meaning: a description with a comma in it still reads as two.
  */
 function listsOneItem(text, name) {
-  const title = lettersOnly(name);
-  const listed = lettersOnly(stripAccents(text.toLowerCase()).replace(LIST_HEADING, ''));
-  if (title && (listed === title || (/[,;]/.test(name) && `${listed} `.startsWith(`${title} `)))) return true;
-  const items = firstListSentence(text).replace(/(\d),(?=\d)/g, '$1.').split(/[,;]/).filter((s) => /\p{L}/u.test(s));
-  return items.length < 2;
+  let list = stripAccents(text.toLowerCase())
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/\n[\n ]*/g, '\n')
+    .replace(/([,;]) ?\n/g, '$1 ')
+    .replace(LIST_HEADING, '');
+
+  const afterName = endOfOpeningName(list, name);
+  if (afterName > 0) {
+    if (itemsIn(name) > 1) return true;
+    list = `name${list.slice(afterName)}`;
+  }
+
+  const note = list.search(NOTE_PATTERN);
+  // "información sobre alérgenos": the whole entry is the note, not its tail.
+  if (note >= 0) list = list.slice(0, Math.max(0, list.slice(0, note).search(/[,;.\n][^,;.\n]*$/)));
+  const first = list.split(/\n|[.!?](?=\s|$)/).find((s) => /\p{L}/u.test(s)) || '';
+  return itemsIn(first.replace(/(\d),(?=\d)/g, '$1.')) < 2;
 }
 
 /**

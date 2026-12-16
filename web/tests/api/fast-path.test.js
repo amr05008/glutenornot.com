@@ -620,6 +620,19 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
     for (const text of [`Ingredients: ${name}`, `${name}. May contain milk, soy.`, `${name} (contains milk, soy).`, `Ingredients: ${name}; contains: milk, soy`]) {
       expect(decideFastPath(off({ product_name: name, ingredients_text: text }), CLEAR).via, text).toBe('single_item');
     }
+    // The name repeated with other punctuation is still one item, not two
+    for (const [title, copy] of [
+      ['Green Apple Jumbo Twists – Green Apple', 'Green apple jumbo twists, green apple'],
+      ['Crunchy Kettle Cooked Potato Chips', 'Crunchy, kettle cooked potato chips'],
+      ['Crème Brûlée Candy Sea Salt', 'INGREDIENTS: CREME BRULEE, CANDY; SEA SALT'],
+    ]) {
+      for (const tail of ['', '.', '. May contain milk, soy.', ' — contains: milk, soy', ' (contains milk, soy)', '\nAllergens: milk, soy']) {
+        expect(decideFastPath(off({ product_name: title, ingredients_text: copy + tail }), CLEAR).via, copy + tail).toBe('single_item');
+      }
+    }
+    // A list that opens with the name and goes on is a list
+    expect(decideFastPath(off({ product_name: 'Cocoa, 85%', ingredients_text: 'Cocoa butter, sugar.' }), CLEAR).via).toBe('safe');
+    expect(decideFastPath(off({ product_name: 'Sea Salt Peanuts', ingredients_text: 'Sea salt peanuts, sunflower oil.' }), CLEAR).via).toBe('safe');
     const three = 'Green apple jumbo twists, green apple, family pack';
     for (const tail of ['', '. Contains: milk, soy.', ' — Contains: milk, soy.', ' – Store in a cool, dry place.', ' 200 g, resealable']) {
       expect(decideFastPath(off({ product_name: three, ingredients_text: three + tail }), CLEAR).via, tail).toBe('single_item');
