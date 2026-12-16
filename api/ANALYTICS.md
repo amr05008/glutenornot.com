@@ -152,12 +152,13 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
     Broth". Jev never reads the name and Claude does, so a meat product
     whose list doesn't name the meat goes to Claude. It's checked after
     every check listed before it, so
-    its count is exactly the fast safes the check costs. Only the value is
+    its count is the fast safes the check stopped. Only the value is
     recorded, never the name), `grain_name` and `single_item` (the
     incomplete-record checks added after the 2026-12-01 and 12-02 F5 disputes,
     in that order after `meat_name`: the name suggests a food made with a
-    gluten grain, or the list holds one item. Each counts the fast safes it
-    costs, and neither records the name or the text). Skipped:
+    gluten grain, or the list holds one item. A hit means every check
+    listed before it passed; a record that two of them would hold is counted
+    under the first. Neither records the name or the text). Skipped:
     `source` (not Open Food Facts), `no_text`, `gf_label`, `label_text`,
     `signal_note` (the code gates), `no_key`. Absent on `timeout` / `error`.
   - `jev_ms`: Jev's round-trip. Absent when Jev wasn't asked.

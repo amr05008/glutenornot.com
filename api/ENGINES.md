@@ -78,11 +78,12 @@ On 2026-12-01 and 12-02 Jev's `safe` was served and Claude said `caution` (`inco
 
 Two checks run after the meat-name check, and each sends the scan to Claude:
 
-- **`grain_name`** (`nameSuggestsGluten`): the product name suggests a food usually made with a gluten grain (bread, pasta, biscuits, pizza, beer, licorice), or names a grain, oats or gluten outright. Claude reads the name and the list together. It follows the meat-name check's terms: the same languages, whole words plus guarded German and Dutch stems, a singular-and-plural matrix in `fast-path.test.js`, and the name never leaves our server or enters an event.
-- **`single_item`** (`listsOneItem`): the first sentence of the list holds one item. That's a bare name or a description more often than a recipe. Real one-ingredient foods (pumpkin seed oil) go to Claude too.
+- **`grain_name`** (`nameSuggestsGluten`): the product name suggests a food usually made with a gluten grain (bread, pasta, biscuits, pizza, beer, licorice), or names a grain, oats or gluten outright. Claude reads the name and the list together. It follows the meat-name check's terms: the same languages, whole words plus guarded German and Dutch stems, a singular-and-plural matrix in `fast-path.test.js`, and no name field sent to TypeSafe or put in an event. (Claude gets the name, as it always has. Jev gets the ingredient text unchanged, so a list that is only the product's name does carry it.)
+- **`single_item`** (`listsOneItem`): the list holds one item, counting only its first sentence and stopping at an allergen line ("Candy; may contain milk, soy"), or it only repeats the product name. That's a bare name or a description more often than a recipe. Real one-ingredient foods (pumpkin seed oil) go to Claude too.
 - **Unsafe is untouched**, as with the meat-name check.
-- **Cost:** on the 996 records with fresh Jev scores (2026-12-16), they held 12 of 162 settled safes, all `safe` by Opus: 1 on the name and 11 on the single item. Unsafe stayed at 344.
-- **Still open:** of those 19 synthetic records, 4 still settle `safe`. Three are a sub-list on its own ("Filling: sugar, glucose syrup, cocoa butter."), and one is missing its start under a neutral name. Claude's audit is the only net there.
+- **Cost:** on the 996 records with fresh Jev scores (2026-12-16), they held 13 of 162 settled safes, all `safe` by Opus: 1 on the name and 12 on the single item. Unsafe stayed at 344. A held scan also needs a Claude route to be up, where a served Jev `safe` didn't.
+- **Reach of the name check:** 404 named records in that set were `unsafe` by Opus. With each one's list swapped for "Water, salt.", the two name checks hold 288 (71%). The word list was widened on this same set, so expect less on new products. Most of the rest are brand names ("Pick up", "Pim's"), which no glossary covers.
+- **Still open:** a description with a comma in it counts as two items, and a record with no name gets no name check. Of those 19 synthetic records, 4 still settle `safe`. Three are a sub-list on its own ("Filling: sugar, glucose syrup, cocoa butter."), and one is missing its start under a neutral name. Claude's audit is the only net there.
 
 ## What triggers the fallback
 

@@ -432,7 +432,7 @@ describe('decideFastPath: a meat or poultry product name blocks safe (Stage 2 pr
     'Champions ganze Köpfe', 'Champignons', 'Chamomile Tea', 'Hamachi', 'Porcini Mushrooms',
     'Beefsteak Tomatoes', 'Turkish Delight', 'Chickpeas', 'Carnauba Candy', 'Apollo Rice Cakes',
     // Guarded stems, and look-alikes from the bake-off's replayed safes
-    'FLEISCHMANNS Unsalted Soft Spread', 'Fleischlos Grillen', 'Spekulatius Aufstrich', 'Speculaas', 'Spekjes',
+    'FLEISCHMANNS Unsalted Soft Spread', 'Fleischlos Grillen', 'Spekjes',
     'Speckled Butter Beans', 'Pate De Tomate Seco Con Aceitunas', 'burrata di bufala', 'Frischkäse aus Ziegenmilch',
     'Hela Schaschlik Gewürz- Ketchup', 'Leche entera', 'Chili Seasoning Mix', 'Soup', "Frank's RedHot Sauce",
     'Butterschmalz', 'Ribena Blackcurrant',
@@ -440,6 +440,10 @@ describe('decideFastPath: a meat or poultry product name blocks safe (Stage 2 pr
     undefined, null, '', 42,
   ])('%s still settles safe', (name) => {
     expect(decideFastPath(named(name), CLEAR).via).toBe('safe');
+  });
+
+  it.each(['Spekulatius Aufstrich', 'Speculaas'])('%s (spiced biscuit) is not meat, but it is a grain food', (name) => {
+    expect(decideFastPath(named(name), CLEAR).via).toBe('grain_name');
   });
 
   it('never blocks unsafe: Jev\'s settled unsafe is unchanged by the name', () => {
@@ -488,25 +492,31 @@ describe('decideFastPath: a name that usually means gluten blocks safe (F5 dispu
       'wafer', 'wafers', 'cake', 'cakes', 'cupcakes', 'muffin', 'muffins', 'brownie', 'brownies', 'donut', 'doughnuts',
       'pastry', 'pastries', 'pie', 'pies', 'pancake', 'waffles', 'scone', 'scones', 'pizza', 'pizzas', 'granola', 'cereal',
       'cereals', 'corn flakes', 'beer', 'beers', 'lager', 'ale', 'stout', 'flour', 'stuffing', 'sandwich', 'sandwiches',
-      'burrito', 'burritos', 'licorice', 'graham crackers', 'whole wheat', 'oatmeal', 'malt balls', 'Maltesers'],
+      'burrito', 'burritos', 'licorice', 'graham crackers', 'whole wheat', 'oatmeal', 'malt balls', 'Maltesers', 'breadstick', 'Breadsticks', 'Shortbread', 'Sourdough',
+      'Original Hawaiian Sweet Rolls', 'Yorkshire puddings', 'digestives', 'ginger snaps', 'sundae cones', 'fish sticks', 'nuggets',
+      'onion rings', 'fish & chips', 'toast', 'tiramisu', 'Mac‑and‑cheese', 'Mac  & cheese', 'root vegetable pie'],
     French: ['pain', 'pains', 'baguette', 'brioches', 'biscotte', 'biscottes', 'gâteau', 'gâteaux', 'gaufre', 'gaufres',
       'gaufrettes', 'crêpe', 'crêpes', 'galette', 'galettes', 'sablés', 'madeleine', 'madeleines', 'pâtes', 'pâte feuilletée',
       'pâte brisée', 'nouilles', 'coquillettes', 'quiche', 'quiches', 'tarte', 'tartes', 'bière', 'bières', 'céréales',
-      'farine', 'beignets', 'réglisse'],
+      'farine', 'beignets', 'réglisse', 'vermicelles', 'briochettes', 'gressins', 'raviole', 'ravioles', 'spéculoos', 'pâté en croûte',
+      'taboulé', 'feuilletés', 'marbré au chocolat', 'cornets'],
     Spanish: ['pan', 'panes', 'galleta', 'galletas', 'bizcocho', 'bizcochos', 'magdalena', 'magdalenas', 'pastel',
       'pasteles', 'tarta', 'tartas', 'fideo', 'fideos', 'macarrones', 'espaguetis', 'harina', 'empanada', 'empanadillas',
-      'croqueta', 'croquetas', 'churros', 'cerveza', 'cervezas', 'cereales', 'regaliz', 'copos de avena'],
-    Catalan: ['pa de pagès', 'galeta', 'galetes', 'magdalenes', 'fideus', 'macarrons', 'cervesa', 'cerveses', 'farina', 'croquetes'],
+      'croqueta', 'croquetas', 'churros', 'cerveza', 'cervezas', 'cereales', 'regaliz', 'copos de avena', 'macarrón', 'lasaña vegana', 'bollitos', 'sobao', 'sobaos', 'tostadas', 'tostaditas', 'bizcochitos', 'barquillos'],
+    Catalan: ['pa de pagès', 'galeta', 'galetes', 'magdalenes', 'fideus', 'macarrons', 'cervesa', 'cerveses', 'farina', 'croquetes', 'pa blanc', 'pans', 'pastís', 'pastissos'],
     Portuguese: ['pão', 'pães', 'bolacha', 'bolachas', 'biscoito', 'biscoitos', 'bolo', 'bolos', 'massa', 'massas', 'macarrão',
-      'esparguete', 'farinha', 'cerveja', 'cervejas', 'cereais', 'torradas'],
+      'esparguete', 'farinha', 'cerveja', 'cervejas', 'cereais', 'torradas', 'pastéis', 'macarrões'],
     Italian: ['pane', 'panino', 'panini', 'grissini', 'fette biscottate', 'biscotto', 'biscotti', 'taralli', 'piadina', 'piadine',
       'focaccia', 'focacce', 'pizze', 'torta', 'torte', 'crostata', 'cornetti', 'panettone', 'pandoro', 'gnocchi', 'tagliatelle',
-      'orecchiette', 'maccheroni', 'birra', 'birre', 'cereali'],
+      'orecchiette', 'maccheroni', 'birra', 'birre', 'cereali', 'pani', 'grano duro', 'pizzetta', 'pizzette', 'frollino', 'frollini', 'grissinetti', 'tarallini',
+      'colomba', 'cantucci', 'krumiri', 'tramezzini', 'sfogliatine', 'tortini', 'frese', 'pinsa', 'krapfen'],
     German: ['Brot', 'Brote', 'Vollkornbrot', 'Brötchen', 'Knäckebrot', 'Keks', 'Butterkekse', 'Kuchen', 'Marmorkuchen', 'Torte',
       'Torten', 'Gebäck', 'Nudel', 'Nudeln', 'Bandnudeln', 'Teigwaren', 'Spätzle', 'Semmel', 'Brezel', 'Brezeln', 'Zwieback',
-      'Waffel', 'Waffeln', 'Bier', 'Biere', 'Müsli', 'Mehl', 'Knödel', 'Maultaschen', 'Strudel', 'Lakritz'],
+      'Waffel', 'Waffeln', 'Bier', 'Biere', 'Müsli', 'Mehl', 'Knödel', 'Maultaschen', 'Strudel', 'Lakritz', 'Weißbier', 'Schwarzwälder Kirschtorte', 'Kuchenmischung', 'Vollkorntoast',
+      'Grießbrei', 'Bretzel', 'Backfisch', 'Milchschnitte', 'Spekulatius', 'Radler'],
     Dutch: ['brood', 'volkorenbrood', 'broodjes', 'koek', 'koekjes', 'ontbijtkoek', 'beschuit', 'taart', 'gebak', 'pannenkoeken',
-      'stroopwafel', 'stroopwafels', 'deeg', 'bloem', 'meel', 'noedels', 'deegwaren', 'bier', 'kroket', 'kroketten'],
+      'stroopwafel', 'stroopwafels', 'deeg', 'bloem', 'meel', 'noedels', 'deegwaren', 'bier', 'kroket', 'kroketten', 'broden', 'speculaas', 'speculaasblokjes', 'kruidnoten', 'pastasalade', 'tosti', 'bitterballen',
+      'Knäckebröd', 'rond volkoren'],
   };
   it.each(Object.entries(GRAIN_FOOD_FORMS).flatMap(([language, forms]) => forms.map((form) => [language, form])))(
     '%s: %s blocks safe',
@@ -521,7 +531,8 @@ describe('decideFastPath: a name that usually means gluten blocks safe (F5 dispu
     'Pasta Sauce', 'Pasta de cacao', 'Pasta di mandorle', 'Pizza Sauce', 'Rice Cakes', 'Root Beer', 'Ginger Beer', 'Ginger Ale',
     'Tart Cherry Juice', 'Pâte à tartiner', 'Pâtes de fruits', 'Brotaufstrich', 'Broodbeleg', 'Bloemkool', 'Buckwheat Honey',
     'Küchenkräuter', 'Gebackene Bohnen', 'Pancetta Sauce', 'Painted Hills Salsa', 'Panna cotta', 'Spanish Olives', 'Maltodextrin',
-    'Kale Chips', 'Whale Watch Salsa', 'Bundaberg Lemonade', 'Wrapped Caramels', 'Piece of Fruit', 'Tomato Ketchup', 'Butterschmalz', '5 brotes', 'Queso de pasta azul', 'Formaggio a pasta dura',
+    'Kale Chips', 'Whale Watch Salsa', 'Bundaberg Lemonade', 'Wrapped Caramels', 'Piece of Fruit', 'Tomato Ketchup', 'Butterschmalz', '5 brotes', 'Queso de pasta azul', 'Formaggio a pasta dura', 'Rice-Cakes', 'Root-Beer', 'Salsa para pasta', 'Sauce pour pâtes',
+    'Zonnebloemolie', 'Toasted Almonds', 'Kuechenkraeuter', 'Tootsie Rolls', 'Fruit Rolls',
     undefined, null, '', 42,
   ])('%s is not a grain food', (name) => {
     expect(decideFastPath(named(name), CLEAR).via).not.toBe('grain_name');
@@ -543,6 +554,12 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
     'Milk chocolate egg with caramel and fudge inclusions (10,0%).', 'Ingredients: Candy', 'Peanuts',
     // What follows the first sentence is a warning or a blurb, not the list
     'Candy. May contain milk, soy.', 'Candy\nContains: milk, soy', 'Candy,', ' , Candy ; ',
+    // An allergen line never supplies the second item, however it's joined on
+    'Candy.May contain milk, soy.', 'Candy; may contain milk, soy.', 'Candy,\nContains: milk, soy.', 'Candy (contains milk, soy).',
+    'Contains: milk, soy.', 'Allergens: milk, soy', 'Bonbons, peut contenir: lait, soja', 'Caramelos; puede contener leche, soja',
+    'Caramels, pot contenir llet, soja', 'Balas, pode conter leite, soja', 'Caramelle, può contenere latte, soia',
+    'Bonbons, kann Spuren von Milch, Soja enthalten', 'Bonbons; enthält: Milch, Soja', 'Snoep, kan sporen van melk, soja bevatten',
+    'Snoep; bevat: melk, soja',
   ])('%j goes to Claude', (text) => {
     expect(decideFastPath(off({ ingredients_text: text }), CLEAR)).toEqual({ settled: false, via: 'single_item' });
   });
@@ -550,13 +567,20 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
   it.each([
     'Peanuts, salt.', 'Tomatoes; salt', 'Milk chocolate (sugar, cocoa butter, milk).', 'Ingredients: Corn, oil, salt.',
     'Purified water, vitamin B. 12, salt', 'Puré de manzana (65,5%), puré de arándano (34,5%)', 'sugar,\nsalt',
-    'Ingredients:\nCorn, oil, salt', 'INGREDIENTS\nCorn, oil, salt',
+    'Ingredients:\nCorn, oil, salt', 'INGREDIENTS\nCorn, oil, salt', 'Zutaten: Mais, Salz', 'Peanuts, contains 2% or less of: salt, sugar',
+    'Whey (contains milk), sugar, salt', 'Corn, salt. Contains: milk', 'Peanuts, salt, may contain milk',
   ])('%j still settles safe', (text) => {
     expect(decideFastPath(off({ ingredients_text: text }), CLEAR).via).toBe('safe');
   });
 
   it('never touches unsafe: one listed grain is enough', () => {
     expect(decideFastPath(off({ ingredients_text: 'Wheat flour' }), WHEAT).via).toBe('unsafe');
+  });
+
+  it('holds a list that only repeats the product name, commas and all', () => {
+    const name = 'Green apple jumbo twists, green apple';
+    expect(decideFastPath(off({ product_name: name, ingredients_text: `${name.toUpperCase()}.` }), CLEAR).via).toBe('single_item');
+    expect(decideFastPath(off({ product_name: 'Peanuts, salted', ingredients_text: 'Peanuts, salt.' }), CLEAR).via).toBe('safe');
   });
 
   it('the name checks are reported first, so meat_name keeps its meaning', () => {
@@ -607,13 +631,14 @@ describe('fastPathGate: records the fast path never judges (a hit means no Jev c
 });
 
 describe('decideFastPath on the bake-off\'s reviewed misses (real records, recorded Jev v2 scores)', () => {
+  const SINGLE_ITEM_TOO = new Set(['off-01429507', 'off-8445291930452', 'off-8590421620854', 'off-8717953193407', 'off-8718906926820']);
   it.each(JEV_BAKEOFF.listQuality.map((r) => [r.id, r]))('%s falls through on list quality', (id, r) => {
     expect(r.opus).toMatch(/^caution/);
     expect(decideFastPath(r.product, r.scores)).toEqual({ settled: false, via: 'list_quality' });
     // With Jev calling the list fine, only the single-item check can still hold
     // it (a description, or nutrition text with no commas); the rest settle safe.
     const fine = { ...r.scores, is_ingredient_list: 0.99, looks_complete: 0.99 };
-    expect(['safe', 'single_item'], id).toContain(decideFastPath(r.product, fine).via);
+    expect(decideFastPath(r.product, fine).via).toBe(SINGLE_ITEM_TOO.has(id) ? 'single_item' : 'safe');
   });
 
   it('the tofu with trace tag en:Glutine falls through on the tag (the graded run\'s false-safe)', () => {
