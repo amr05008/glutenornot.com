@@ -526,13 +526,24 @@ describe('decideFastPath: a name that usually means gluten blocks safe (F5 dispu
     }
   );
 
+  // An exception must not swallow a real food because of the word before it:
+  // "Pepper Pasta" once read as the Italian "per pasta" (review round 2).
+  it.each(['Red Pepper', 'Super', 'Mini', 'Organic', 'Licorice', 'Beetroot', 'Fiesta', 'Caper'])(
+    'every form above is still held after "%s"',
+    (prefix) => {
+      const missed = Object.values(GRAIN_FOOD_FORMS).flat().filter((f) => decideFastPath(named(`${prefix} ${f}`), CLEAR).via !== 'grain_name');
+      expect(missed).toEqual([]);
+    }
+  );
+
   it.each([
     // Foods that only look like the words above, or are made without gluten
     'Pasta Sauce', 'Pasta de cacao', 'Pasta di mandorle', 'Pizza Sauce', 'Rice Cakes', 'Root Beer', 'Ginger Beer', 'Ginger Ale',
     'Tart Cherry Juice', 'Pâte à tartiner', 'Pâtes de fruits', 'Brotaufstrich', 'Broodbeleg', 'Bloemkool', 'Buckwheat Honey',
     'Küchenkräuter', 'Gebackene Bohnen', 'Pancetta Sauce', 'Painted Hills Salsa', 'Panna cotta', 'Spanish Olives', 'Maltodextrin',
     'Kale Chips', 'Whale Watch Salsa', 'Bundaberg Lemonade', 'Wrapped Caramels', 'Piece of Fruit', 'Tomato Ketchup', 'Butterschmalz', '5 brotes', 'Queso de pasta azul', 'Formaggio a pasta dura', 'Rice-Cakes', 'Root-Beer', 'Salsa para pasta', 'Sauce pour pâtes',
-    'Zonnebloemolie', 'Toasted Almonds', 'Kuechenkraeuter', 'Tootsie Rolls', 'Fruit Rolls',
+    'Zonnebloemolie', 'Toasted Almonds', 'Kuechenkraeuter', 'Tootsie Rolls', 'Almendras tostadas', 'Geschnittene Tomaten', 'Vollkornreis', 'Volkorenrijst',
+    'Pastis de Marseille',
     undefined, null, '', 42,
   ])('%s is not a grain food', (name) => {
     expect(decideFastPath(named(name), CLEAR).via).not.toBe('grain_name');
@@ -559,7 +570,11 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
     'Contains: milk, soy.', 'Allergens: milk, soy', 'Bonbons, peut contenir: lait, soja', 'Caramelos; puede contener leche, soja',
     'Caramels, pot contenir llet, soja', 'Balas, pode conter leite, soja', 'Caramelle, può contenere latte, soia',
     'Bonbons, kann Spuren von Milch, Soja enthalten', 'Bonbons; enthält: Milch, Soja', 'Snoep, kan sporen van melk, soja bevatten',
-    'Snoep; bevat: melk, soja',
+    'Snoep; bevat: melk, soja', 'Candy; Allergy Advice: Milk, Soy.', 'Candy; Allergen Information: Milk, Soy.',
+    'Snoep; allergenen: melk, soja.', 'Caramels; al·lèrgens: llet, soja.', 'Caramels; aŀlèrgens: llet, soja.',
+    'Candy; Contains: one or more of the following: milk, soy.', 'Candy; contains two allergens: milk, soy',
+    'Caramelos; información sobre alérgenos: leche, soja', 'Candy; made in a facility that handles milk, soy',
+    'Candy; produced on shared equipment with milk, soy', 'Candy; store in a cool, dry place',
   ])('%j goes to Claude', (text) => {
     expect(decideFastPath(off({ ingredients_text: text }), CLEAR)).toEqual({ settled: false, via: 'single_item' });
   });
@@ -568,9 +583,19 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
     'Peanuts, salt.', 'Tomatoes; salt', 'Milk chocolate (sugar, cocoa butter, milk).', 'Ingredients: Corn, oil, salt.',
     'Purified water, vitamin B. 12, salt', 'Puré de manzana (65,5%), puré de arándano (34,5%)', 'sugar,\nsalt',
     'Ingredients:\nCorn, oil, salt', 'INGREDIENTS\nCorn, oil, salt', 'Zutaten: Mais, Salz', 'Peanuts, contains 2% or less of: salt, sugar',
+    'Peanuts, contains less than 2% of salt, sugar', 'Peanuts, contains two percent or less of salt, sugar',
     'Whey (contains milk), sugar, salt', 'Corn, salt. Contains: milk', 'Peanuts, salt, may contain milk',
   ])('%j still settles safe', (text) => {
     expect(decideFastPath(off({ ingredients_text: text }), CLEAR).via).toBe('safe');
+  });
+
+  it('stays linear on a long run of spaces or separators', () => {
+    for (const unit of [' ', ',\n', '\n ', 'contains ', '(contains ']) {
+      const text = `Candy; contains${unit.repeat(Math.ceil(100000 / unit.length))}x`;
+      const started = performance.now();
+      decideFastPath(off({ product_name: text, ingredients_text: text }), CLEAR);
+      expect(performance.now() - started, JSON.stringify(unit)).toBeLessThan(1000);
+    }
   });
 
   it('never touches unsafe: one listed grain is enough', () => {
@@ -580,6 +605,9 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
   it('holds a list that only repeats the product name, commas and all', () => {
     const name = 'Green apple jumbo twists, green apple';
     expect(decideFastPath(off({ product_name: name, ingredients_text: `${name.toUpperCase()}.` }), CLEAR).via).toBe('single_item');
+    for (const text of [`Ingredients: ${name}`, `${name}. May contain milk, soy.`, `${name} (contains milk, soy).`, `Ingredients: ${name}; contains: milk, soy`]) {
+      expect(decideFastPath(off({ product_name: name, ingredients_text: text }), CLEAR).via, text).toBe('single_item');
+    }
     expect(decideFastPath(off({ product_name: 'Peanuts, salted', ingredients_text: 'Peanuts, salt.' }), CLEAR).via).toBe('safe');
   });
 

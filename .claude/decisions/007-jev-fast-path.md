@@ -192,8 +192,10 @@ On the barcode path, for Open Food Facts records only:
   - Two checks now follow the meat-name check: `grain_name` (the name suggests
     a food made with a gluten grain) and `single_item` (the list holds one
     item). They cost 13 of 162 replayed safes; unsafe was unchanged.
-  - The name checks hold 71% of the bake-off's real gluten products when the
-    list is swapped for "Water, salt." The rest are mostly brand names.
+  - With names isolated (lists swapped, tags cleared, scores forced clear), the
+    name checks hold 288 of the bake-off's 404 named gluten products (71%). The
+    rest include brand-only names, vague descriptions and foods the list
+    doesn't know.
   - Aaron kept `JEV_MODE=full` while this was fixed (2026-12-16), given how
     few scans there are, instead of F5's step back to `unsafe`.
   - 4 of the 19 still settle `safe` (a sub-list on its own, or a missing start
