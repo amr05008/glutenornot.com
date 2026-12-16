@@ -641,6 +641,24 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
     expect(decideFastPath(off({ product_name: 'Peanuts, salted', ingredients_text: 'Peanuts, salt.' }), CLEAR).via).toBe('safe');
   });
 
+  it.each([
+    // A name that shares a word with the note, or runs past the first sentence
+    ['Candy Store', 'Candy. Store in a cool, dry place.'],
+    ['Candy Store', 'Candy (Store in a cool, dry place).'],
+    ['Candy Store', 'Candy\nStore in a cool, dry place.'],
+    ['Candy Store', 'Candy – store in a cool, dry place.'],
+    ['Raspberry Made In France', 'Raspberry. Made in France, individually wrapped.'],
+    ['Chocolate Orange', 'Chocolate. Orange, raspberry and mint varieties available.'],
+    ['Cocoa, 85%', 'Cocoa, 85%, family pack.'],
+  ])('a name never hides the note or sentence end that holds a record: %s (%j)', (name, text) => {
+    expect(decideFastPath(off({ product_name: name, ingredients_text: text }), CLEAR).via).toBe('single_item');
+  });
+
+  it.each([[['Peanuts']], [{ name: 'Peanuts' }], [42], [null]])('a malformed name (%j) is no name, not an error', (name) => {
+    expect(decideFastPath(off({ product_name: name, ingredients_text: 'Peanuts, salt.' }), CLEAR).via).toBe('safe');
+    expect(decideFastPath(off({ product_name: name, ingredients_text: 'Peanuts' }), CLEAR).via).toBe('single_item');
+  });
+
   it('the name checks are reported first, so meat_name keeps its meaning', () => {
     expect(decideFastPath(off({ product_name: 'Chicken', ingredients_text: 'Candy' }), CLEAR).via).toBe('meat_name');
     expect(decideFastPath(off({ product_name: 'Cookies', ingredients_text: 'Candy' }), CLEAR).via).toBe('grain_name');

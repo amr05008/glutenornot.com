@@ -1274,48 +1274,52 @@ const NOTE_START = [
 const NOTE_PATTERN = new RegExp(`(?<!\\p{L})(?:${NOTE_START})(?!\\p{L})`, 'u');
 const LIST_HEADING = /^ ?(?:ingr\p{L}*|zutaten|composition|composicion|composizione|composicao)(?!\p{L}) ?:?\s?/u;
 
-const lettersOnly = (text) => stripAccents(String(text ?? '').toLowerCase()).replace(/[^\p{L}]+/gu, ' ').trim();
-
-/** Where the product name ends when the list opens with it, word for word, ignoring punctuation; else 0. */
-function endOfOpeningName(list, name) {
-  const words = lettersOnly(name).split(' ').filter(Boolean);
+/**
+ * Where the product name ends when the list opens with it, word for word,
+ * ignoring punctuation; 0 when it doesn't. `word` says what a word is.
+ */
+function endOfOpeningName(list, name, word) {
+  const words = stripAccents(name.toLowerCase()).match(word) ?? [];
   let matched = 0;
-  for (const word of list.matchAll(/\p{L}+/gu)) {
-    if (word[0] !== words[matched]) return 0;
-    if (++matched === words.length) return word.index + word[0].length;
+  for (const found of list.matchAll(word)) {
+    if (found[0] !== words[matched]) return 0;
+    if (++matched === words.length) return found.index + found[0].length;
   }
   return 0;
 }
 
-const itemsIn = (text) => text.split(/[,;]/).filter((s) => /\p{L}/u.test(s)).length;
+/** Entries in the list's first sentence, up to a recognized note. A decimal comma doesn't separate. */
+function countItems(list) {
+  const note = list.search(NOTE_PATTERN);
+  // "información sobre alérgenos": the whole entry is the note, not its tail.
+  const body = note < 0 ? list : list.slice(0, Math.max(0, list.slice(0, note).search(/[,;.\n][^,;.\n]*$/)));
+  const first = body.split(/\n|[.!?](?=\s|$)/).find((s) => /\p{L}/u.test(s)) || '';
+  return first.replace(/(\d),(?=\d)/g, '$1.').split(/[,;]/).filter((s) => /\p{L}/u.test(s)).length;
+}
 
 /**
  * Is the "list" one item, like "Candy" or a product description? Jev scores
- * those as complete lists. Only the first sentence counts, up to a recognized
- * note ("Candy; may contain milk, soy"), and a decimal comma doesn't separate
- * anything. A list that opens with the product name has that name as one item,
- * however it's punctuated; if the name itself has a comma in it, the record is
- * held whatever follows. Real one-ingredient foods go to Claude too. It counts
- * separators, not meaning: a description with a comma in it still reads as two.
+ * those as complete lists. Any one of these says yes, so a rule can only add
+ * to what the others hold:
+ * - it counts as one item as written ("Candy; may contain milk, soy");
+ * - it opens with the product name, and counting that name as one item,
+ *   however it's punctuated, leaves nothing else;
+ * - it opens with a product name that has a comma in it.
+ * Real one-ingredient foods go to Claude too. It counts separators, not
+ * meaning: a description with a comma in it still reads as two items.
  */
-function listsOneItem(text, name) {
-  let list = stripAccents(text.toLowerCase())
+function listsOneItem(text, productName) {
+  const list = stripAccents(text.toLowerCase())
     .replace(/[^\S\n]+/g, ' ')
     .replace(/\n[\n ]*/g, '\n')
     .replace(/([,;]) ?\n/g, '$1 ')
     .replace(LIST_HEADING, '');
+  if (countItems(list) < 2) return true;
 
-  const afterName = endOfOpeningName(list, name);
-  if (afterName > 0) {
-    if (itemsIn(name) > 1) return true;
-    list = `name${list.slice(afterName)}`;
-  }
-
-  const note = list.search(NOTE_PATTERN);
-  // "información sobre alérgenos": the whole entry is the note, not its tail.
-  if (note >= 0) list = list.slice(0, Math.max(0, list.slice(0, note).search(/[,;.\n][^,;.\n]*$/)));
-  const first = list.split(/\n|[.!?](?=\s|$)/).find((s) => /\p{L}/u.test(s)) || '';
-  return itemsIn(first.replace(/(\d),(?=\d)/g, '$1.')) < 2;
+  const name = typeof productName === 'string' ? productName : '';
+  const afterName = endOfOpeningName(list, name, /\p{L}+/gu);
+  if (afterName > 0 && countItems(`name${list.slice(afterName)}`) < 2) return true;
+  return /[,;]/.test(name) && endOfOpeningName(list, name, /[\p{L}\p{N}]+/gu) > 0;
 }
 
 /**
