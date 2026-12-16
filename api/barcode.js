@@ -1171,6 +1171,90 @@ function nameMarksMeat(name) {
   return typeof name === 'string' && MEAT_NAME_PATTERN.test(stripAccents(name.toLowerCase()));
 }
 
+// Two F5 disputes (2026-12-01 and 12-02): Jev's `safe` was served and Claude
+// said caution/`incomplete`. Live Jev scores a tidy list that leaves out the
+// flour as complete ("Spaghetti": water, salt), because it never sees the name.
+// So a name that usually means gluten (bread, pasta, biscuits, beer, licorice)
+// also blocks a fast `safe` (jev_via = 'grain_name'), and Claude reads the name
+// and the list together. Same terms as the meat words above: read here only,
+// lowercased and accent-stripped, whole words with their plurals, the same
+// languages, and Jev's unsafe never reads it. A rice cracker or a gluten-free
+// loaf goes to Claude too, which costs speed and nothing else.
+//
+// Guarded, because they mostly name something without flour: pasta and pizza
+// sauce, "pasta de cacao", rice cakes, root and ginger beer, ginger ale, "pâte
+// à tartiner", "pâtes de fruits", "queso de pasta azul" (blue cheese), tart
+// cherries (so no bare "tart").
+const NOT_A_PASTE =
+  '(?!\\s+(?:sauces?|(?:de|di|d)[\\s\'’]+(?:cacao|cacau|cacahuetes?|tomates?|pomodor[oi]|azeitonas?|aceitunas?|oliv[ae]s?|olive|sesamo|acciughe|mandorle|almendras?|amendoas?|nocciole|pistacchi[oi]?|ajo|alho|curry|miso)))';
+const GRAIN_NAME_WORDS = [
+  // English
+  'breads?', 'loaf', 'loaves', 'buns?', '(?:dinner|bread|egg|spring|cinnamon|crescent) rolls?', 'bagels?', 'baguettes?',
+  'croissants?', 'ciabattas?', 'pitas?', 'naans?', 'tortillas?', 'wraps?', 'croutons?', '(?:pie |pizza )?crusts?', 'doughs?',
+  `(?<!(?:queso|formaggio) (?:de|a) )pastas?${NOT_A_PASTE}`, 'spaghettis?', 'macaronis?', 'mac (?:&|and|n|\'n\'?) cheese', 'lasagn(?:a|e)s?', 'raviolis?',
+  'tortellinis?', 'pennes?', 'linguin[ei]', 'fettuccin[ei]', 'rigatoni', 'fusilli', 'vermicelli', 'ramen', 'udon',
+  'noodles?', 'dumplings?', 'gyozas?', 'potstickers?', 'wontons?', 'cookies?', 'biscuits?', 'crackers?', 'pretzels?',
+  'wafers?', '(?<!rice )cakes?', 'cupcakes?', 'cheesecakes?', 'muffins?', 'brownies?', 'dough?nuts?', 'donuts?',
+  'pastry', 'pastries', 'pies?', 'pancakes?', 'waffles?', 'scones?', 'pizzas?(?!\\s+sauces?)', 'granolas?', 'cereals?',
+  'corn ?flakes?', '(?<!root )(?<!ginger )beers?', '(?<!ginger )ales?', 'lagers?', 'stouts?', 'pilsners?', 'flours?',
+  'stuffings?', 'sandwich(?:es)?', 'burritos?', 'samosas?', 'breaded', 'battered', 'licorices?', 'liquorices?',
+  // French
+  'pains?', 'brioches?', 'biscottes?', 'gateaux?', 'gaufr(?:e|ette)s?', 'crepes?', 'galettes?', 'sables?', 'madeleines?',
+  'pates(?!\\s+(?:de fruits?|a tartiner))', 'pate (?:feuilletee|brisee|sablee|a pizza|a pain)', 'nouilles?', 'coquillettes?',
+  'quiches?', 'tartes?', 'tartelettes?', 'bieres?', 'cereales?', 'farines?', 'beignets?', 'reglisses?', 'panes?', 'panees?',
+  // Spanish, Catalan, Portuguese ("panes" is above)
+  'pan', 'panecillos?', 'pa(?= (?:de|torrat|integral)(?!\\p{L}))', 'pao', 'paes', 'galletas?', 'galet(?:a|es)', 'bizcochos?',
+  'magdalen(?:as?|es)', 'pastel(?:es)?', 'tartas?', 'fideos?', 'fideus', 'macarron(?:es|s)', 'macarrao', 'espaguetis?',
+  'esparguete', 'harinas?', 'farinhas?', 'empanad(?:a|illa)s?', 'rebozad[oa]s?', 'empanad[oa]s?', 'croquet(?:as?|es)', 'churros?',
+  'cervezas?', 'cerves(?:a|es)', 'cervejas?', 'cereais', 'regaliz', 'bolachas?', 'biscoitos?', 'bolos?', 'massas?', 'torradas?',
+  // Italian
+  'pane', 'panin[oi]', 'grissin[oi]', 'biscottat[ei]', 'biscott[oi]', 'tarall[oi]', 'tarallucci', 'piadin[ae]', 'focacc(?:ia|e)',
+  'pizze', 'tort[ae]', 'crostat[ae]', 'crostin[oi]', 'cornett[oi]', 'panetton[ei]', 'pandoro', 'gnocchi', 'tagliatelle',
+  'orecchiette', 'maccheroni', 'birr[ae]', 'farin[ae]', 'cereali', 'impanat[aeio]', 'liquirizia',
+  // German and Dutch, as whole words (their compounds are below)
+  'stollen', 'deeg', 'noedels?', 'kroket(?:ten)?',
+];
+// German and Dutch compounds (Vollkornbrot, Butterkekse, stroopwafels), guarded
+// against Brotaufstrich and broodbeleg (what goes on the bread), bloemkool
+// (cauliflower), Küchenkräuter (kitchen herbs), gebackene Bohnen (baked beans)
+// and Spanish brotes (sprouts).
+const GRAIN_NAME_STEMS = [
+  'brot(?!aufstrich|belag|es(?!\\p{L}))', 'broetchen', 'keks', 'kuchen(?!k|p|m|r|t)', '(?<!\\p{L})torte', 'geback(?!en)', 'nudel', 'teig',
+  'sp(?:a|ae)tzle', 'semmel', 'breze', 'zwieback', 'wa(?:f|ff)el', '(?<!\\p{L})bier', 'm(?:u|ue)sli', 'muesli', 'mehl',
+  'paniert', 'maultasche', 'kn(?:o|oe)del', 'strudel', 'lakritz',
+  'brood(?!beleg)', 'koek', 'beschuit', 'taart', 'gebak(?!ken)', 'bloem(?!kool|en|pje)', '(?<!\\p{L})meel', 'deegwaren', 'gepaneerd',
+];
+const GRAIN_NAME_PATTERN = new RegExp(
+  `(?<!\\p{L})(?:${GRAIN_NAME_WORDS.join('|')})(?!\\p{L})|${GRAIN_NAME_STEMS.join('|')}`,
+  'u'
+);
+
+/**
+ * Does the product name suggest a food usually made with a gluten grain, or
+ * name a grain, oats or gluten outright? Read locally, never sent.
+ */
+function nameSuggestsGluten(name) {
+  if (typeof name !== 'string') return false;
+  // The text belt's "malz" also sits in Butterschmalz (clarified butter).
+  const words = name.normalize('NFC').toLowerCase().replace(/schmalz/g, '');
+  return GRAIN_NAME_PATTERN.test(stripAccents(words)) || GLUTEN_GRAIN_PATTERN.test(words) || textBlocksSafe(words);
+}
+
+/**
+ * Is the "list" one item, like "Candy" or a product description? Jev scores
+ * those as complete lists. Only the first sentence counts: what follows is
+ * usually a warning ("Candy. May contain milk, soy."). A decimal comma doesn't
+ * separate anything. Real one-ingredient foods go to Claude too.
+ */
+function listsOneItem(text) {
+  const body = text
+    .replace(/([,;])\s*\n\s*/g, '$1 ')
+    .replace(/^\s*(?:ingr[eé]d\p{L}*\s*:?|\p{L}[\p{L} ]{0,30}:)\s*/iu, '');
+  const first = body.split(/\n|[.!?](?=\s|$)/).find((s) => /\p{L}/u.test(s)) || '';
+  const items = first.replace(/(\d),(?=\d)/g, '$1.').split(/[,;]/).filter((s) => /\p{L}/u.test(s));
+  return items.length < 2;
+}
+
 /**
  * The code gates, run before Jev is asked: a hit names why the fast path
  * doesn't judge this record, and Claude answers alone. Null means ask Jev.
@@ -1298,8 +1382,11 @@ function decideFastPath(product, scores) {
   const listOk = scores.is_ingredient_list >= LIST_OK_AT && scores.looks_complete >= LIST_OK_AT;
   const danger = Math.max(...JEV_DANGER.map((k) => scores[k]));
   if (!tagged && !worded && listOk && danger < CLEAR_BELOW) {
-    // Last, so `meat_name` counts exactly the fast safes the name check costs.
+    // Last, so each of these counts exactly the fast safes it costs. In this
+    // order, `meat_name` keeps the meaning it has had since PR #47.
     if (nameMarksMeat(product.product_name)) return { settled: false, via: 'meat_name' };
+    if (nameSuggestsGluten(product.product_name)) return { settled: false, via: 'grain_name' };
+    if (listsOneItem(text)) return { settled: false, via: 'single_item' };
     return { settled: true, via: 'safe', result: fastPathResult('safe') };
   }
   let via = 'not_clear';

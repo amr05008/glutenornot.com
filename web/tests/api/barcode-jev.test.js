@@ -11,7 +11,7 @@ import { trackScan, trackScanFailure, trackEngineAudit } from '../../../api/_ana
 import { JEV_QUESTIONS, JEV_MODEL } from '../../../api/_jev.js';
 import { CLAUDE_MODEL, _setRateLimitMap, _getRateLimitMap } from '../../../api/_utils.js';
 
-const PRODUCT_NAME = 'Secret Crackers';
+const PRODUCT_NAME = 'Secret Crisps';
 const BARCODE = '0012345678905';
 
 const CLEAR = Object.fromEntries(Object.keys(JEV_QUESTIONS).map((k) => [k, 0.02]));
@@ -491,5 +491,20 @@ describe('fast-path privacy (the analytics invariant, and what TypeSafe receives
     expect(events).toContain('meat_name');
     expect(events).not.toContain('Chicken');
     expect(events).not.toContain('Broth');
+  });
+
+  it.each([
+    ['grain_name', { product_name: 'Zebra Spaghetti', ingredients_text: 'Water, salt.' }],
+    ['single_item', { product_name: 'Zebra Candy', ingredients_text: 'Candy' }],
+  ])('serves Claude on an incomplete record and records only %s, never the name', async (via, record) => {
+    const product = { ...CLEAN_PRODUCT, ...record };
+    const fetchSpy = stubFetch({ product, jev: CLEAR, claude: CLAUDE_SAFE });
+    const res = await scan();
+    expect(res.body.engine).toBe('claude');
+    expect(trackScan.mock.calls[0][0]).toMatchObject({ jevOutcome: 'fell_through', jevVia: via });
+    const [, init] = calls(fetchSpy, 'typesafe')[0];
+    expect(JSON.parse(init.body).state).toEqual({ ingredients: record.ingredients_text });
+    expect(init.body).not.toContain('Zebra');
+    expect(JSON.stringify([trackScan.mock.calls, trackScanFailure.mock.calls, trackEngineAudit.mock.calls])).not.toContain('Zebra');
   });
 });

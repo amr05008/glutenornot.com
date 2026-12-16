@@ -185,6 +185,15 @@ On the barcode path, for Open Food Facts records only:
     - Pi's review took 3 rounds. Rounds 1 and 2 found missing species names and non-English plurals (Entenfond, Canards confits, Conigli). The vocabulary became a per-language singular-and-plural matrix in the tests;
     - on the 996-record replay it held 1 of 167 settled safes ("Bunte Pepperoni", German for peppers), and unsafe was unchanged;
     - `api/ENGINES.md` has the details.
+- **An incomplete record can read as a tidy list** (found 2026-12-16, after
+  the first two F5 disputes, 2026-12-01 and 12-02, both `incomplete`).
+  - Live Jev settled 15 of 19 synthetic incomplete records `safe`, such as
+    "Spaghetti" listing water and salt. It never sees the name.
+  - Two checks now follow the meat-name check: `grain_name` (the name suggests
+    a food made with a gluten grain) and `single_item` (the list holds one
+    item). They cost 12 of 162 replayed safes; unsafe was unchanged.
+  - 4 of the 19 still settle `safe` (a sub-list on its own, or a missing start
+    under a neutral name). `api/ENGINES.md` has the details.
 - **A second engine**: every future verdict rule is written in the prompt and
   checked against this rule. A rule that changes what `safe` means must also
   pass the fast-path live eval. For example, decision 006 made natural flavors
