@@ -191,7 +191,7 @@ On the barcode path, for Open Food Facts records only:
     "Spaghetti" listing water and salt. It never sees the name.
   - Two checks now follow the meat-name check: `grain_name` (the name suggests
     a food made with a gluten grain) and `single_item` (the list holds one
-    item). They cost 13 of 162 replayed safes; unsafe was unchanged.
+    item). They cost 14 of 162 replayed safes; unsafe was unchanged.
   - With names isolated (lists swapped, tags cleared, scores forced clear), the
     name checks hold 288 of the bake-off's 404 named gluten products (71%). The
     rest include brand-only names, vague descriptions and foods the list

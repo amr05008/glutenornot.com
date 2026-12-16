@@ -1187,7 +1187,7 @@ function nameMarksMeat(name) {
 // à tartiner", "pâtes de fruits", "queso de pasta azul" (blue cheese), tart
 // cherries (so no bare "tart").
 const NOT_A_PASTE =
-  '(?!\\s+(?:sauces?|(?:de|di|d)[\\s\'’]+(?:cacao|cacau|cacahuetes?|tomates?|pomodor[oi]|azeitonas?|aceitunas?|oliv[ae]s?|olive|sesamo|acciughe|mandorle|almendras?|amendoas?|nocciole|pistacchi[oi]?|ajo|alho|curry|miso)))';
+  '(?!\\s+(?:sauces?|(?:de|di|d)[\\s\'’]+(?:cacao|cacau|cacahuetes?|tomates?|pomodor[oi]|azeitonas?|aceitunas?|oliv[ae]s?|olive|sesamo|acciughe|mandorle|almendras?|amendoas?|nocciole|pistacchi[oi]?|ajo|alho|curry|miso))(?!\\p{L}))';
 // An exception here can serve a wrong `safe`, and a missing one only costs
 // speed, so each is whole-word and narrow. "Salsa para pasta", "sauce pour
 // pâtes": a sauce for the dish (never "Black Pepper Pasta").
@@ -1204,7 +1204,7 @@ const GRAIN_NAME_WORDS = [
   'tortellinis?', 'pennes?', 'linguin[ei]', 'fettuccin[ei]', 'rigatoni', 'fusilli', 'vermicelli', 'ramen', 'udon',
   'noodles?', 'dumplings?', 'gyozas?', 'potstickers?', 'wontons?', 'cookies?', 'biscuits?', 'crackers?', 'pretzels?',
   'wafers?', '(?<!(?<!\\p{L})rice )cakes?', 'cupcakes?', 'cheesecakes?', 'muffins?', 'brownies?', 'dough?nuts?', 'donuts?',
-  'pastry', 'pastries', 'pies?', 'pancakes?', 'waffles?', 'scones?', 'pizzas?(?!\\s+sauces?)', 'granolas?', 'cereals?',
+  'pastry', 'pastries', 'pies?', 'pancakes?', 'waffles?', 'scones?', 'pizzas?(?!\\s+sauces?(?!\\p{L}))', 'granolas?', 'cereals?',
   'corn ?flakes?', '(?<!(?<!\\p{L})(?:root|ginger) )beers?', '(?<!(?<!\\p{L})ginger )ales?', 'lagers?', 'stouts?', 'pilsners?', 'flours?',
   'stuffings?', 'sandwich(?:es)?', 'burritos?', 'samosas?', 'breaded', 'battered', 'licorices?', 'liquorices?',
   // French
@@ -1234,9 +1234,9 @@ const GRAIN_NAME_WORDS = [
 // and Spanish brotes (sprouts). nameSuggestsGluten drops Küchen- (kitchen).
 const GRAIN_NAME_STEMS = [
   'brot(?!aufstrich|belag|es(?!\\p{L}))', 'broetchen', 'brod(?!\\p{L})', 'keks', 'kuchen', 'torte', 'geback(?!en)', 'nudel', 'teig',
-  'sp(?:a|ae)tzle', 'semmel', 'breze', 'zwieback', 'wa(?:f|ff)el', 'bier', 'bretzel', 'toast(?!ed)', 'grie(?:ß|ss)', 'backfisch', '(?<!ge)schnitte', 'spekulatius', 'm(?:u|ue)sli', 'muesli', 'mehl',
+  'sp(?:a|ae)tzle', 'semmel', 'breze', 'zwieback', 'wa(?:f|ff)el', 'bier', 'bretzel', 'toast(?!ed)', 'grie(?:ß|ss)', 'backfisch', '(?<!(?<!\\p{L})ge)schnitte', 'spekulatius', 'm(?:u|ue)sli', 'muesli', 'mehl',
   'paniert', 'maultasche', 'kn(?:o|oe)del', 'strudel', 'lakritz',
-  'vollkorn(?!reis)', 'volkoren(?!rijst)', 'speculaas', 'kruidnoten', 'pepernoten', 'pastasalade', 'bitterbal',
+  'vollkorn(?!reis(?!\\p{L}))', 'volkoren(?!rijst(?!\\p{L}))', 'speculaas', 'kruidnoten', 'pepernoten', 'pastasalade', 'bitterbal',
   'brood(?!beleg)', 'broden(?!\\p{L})', 'koek', 'beschuit', 'taart', 'gebak(?!ken)', '(?<!zonne)bloem(?!kool|en|pje)', '(?<!\\p{L})meel', 'deegwaren', 'gepaneerd',
 ];
 const GRAIN_NAME_PATTERN = new RegExp(
@@ -1254,13 +1254,15 @@ function nameSuggestsGluten(name) {
   // "Mac‑and‑cheese" read like their spaced forms. Two words hide a stem:
   // Butterschmalz (clarified butter) has "malz", Küchenkräuter (kitchen herbs)
   // has "kuchen" once its accent is gone.
-  const words = name.normalize('NFC').toLowerCase().replace(/[\s\p{Pd}]+/gu, ' ').replace(/schmalz|k(?:ü|ue)chen/g, '');
+  const words = name.normalize('NFC').toLowerCase().replace(/[\s\p{Pd}]+/gu, ' ').replace(/schmalz|(?<!\p{L})k(?:ü|ue)chen/gu, '');
   return GRAIN_NAME_PATTERN.test(stripAccents(words)) || GLUTEN_GRAIN_PATTERN.test(words) || textBlocksSafe(words);
 }
 
 // Where an ingredient list turns into an allergen, facility or storage note, in
 // the languages above, on accent-stripped text. "Contains 2% or less of" is
-// still the list. A glossary, so a note worded some other way can still count.
+// still the list. A note in brackets ends it too ("whey (contains milk), salt"):
+// that can only under-count, which sends the record to Claude. A glossary, so a
+// note worded some other way can still count.
 const LOW_PERCENT = '(?! ?:? ?(?:less than|(?:\\d+(?:[.,]\\d+)?|one|two) ?(?:%|percent|per cent)))';
 const NOTE_START = [
   'may (?:also )?contain', `contains?${LOW_PERCENT}`, 'al(?:l|[.·]l)?erg\\p{L}*', 'traces?',
@@ -1269,7 +1271,6 @@ const NOTE_START = [
   'pot contenir', 'conte', 'pode conter', 'contem', 'puo contenere', 'tracce', 'prodotto in',
   'kann', 'enthalt', 'spuren', 'hergestellt', 'kan', 'bevat', 'sporen', 'geproduceerd',
 ].join('|');
-const NOTE_IN_BRACKETS = new RegExp(`[([] ?(?:${NOTE_START})(?!\\p{L})[^()[\\]]*[)\\]]`, 'gu');
 const NOTE_PATTERN = new RegExp(`(?<!\\p{L})(?:${NOTE_START})(?!\\p{L})`, 'u');
 const LIST_HEADING = /^ ?(?:ingr\p{L}*|zutaten|composition|composicion|composizione|composicao)(?!\p{L}) ?:?\s?/u;
 
@@ -1281,8 +1282,7 @@ function firstListSentence(text) {
     .replace(/[^\S\n]+/g, ' ')
     .replace(/\n[\n ]*/g, '\n')
     .replace(/([,;]) ?\n/g, '$1 ')
-    .replace(LIST_HEADING, '')
-    .replace(NOTE_IN_BRACKETS, ' ');
+    .replace(LIST_HEADING, '');
   const note = body.search(NOTE_PATTERN);
   // "información sobre alérgenos": the whole entry is the note, not its tail.
   const list = note < 0 ? body : body.slice(0, Math.max(0, body.slice(0, note).search(/[,;.\n][^,;.\n]*$/)));
@@ -1293,15 +1293,16 @@ function firstListSentence(text) {
  * Is the "list" one item, like "Candy" or a product description? Jev scores
  * those as complete lists. Only the first sentence counts, up to a recognized
  * note ("Candy; may contain milk, soy"), and a decimal comma doesn't separate
- * anything. A list that only repeats the product name counts as one item. Real
+ * anything. A list that opens by repeating a product name with a comma in it
+ * counts as one item, whatever follows. Real
  * one-ingredient foods go to Claude too. It counts separators, not meaning: a
  * description with a comma in it still reads as two items.
  */
 function listsOneItem(text, name) {
-  const first = firstListSentence(text);
   const title = lettersOnly(name);
-  if (title && (lettersOnly(first) === title || lettersOnly(text) === title)) return true;
-  const items = first.replace(/(\d),(?=\d)/g, '$1.').split(/[,;]/).filter((s) => /\p{L}/u.test(s));
+  const listed = lettersOnly(stripAccents(text.toLowerCase()).replace(LIST_HEADING, ''));
+  if (title && (listed === title || (/[,;]/.test(name) && `${listed} `.startsWith(`${title} `)))) return true;
+  const items = firstListSentence(text).replace(/(\d),(?=\d)/g, '$1.').split(/[,;]/).filter((s) => /\p{L}/u.test(s));
   return items.length < 2;
 }
 

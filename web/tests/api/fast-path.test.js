@@ -528,13 +528,22 @@ describe('decideFastPath: a name that usually means gluten blocks safe (F5 dispu
 
   // An exception must not swallow a real food because of the word before it:
   // "Pepper Pasta" once read as the Italian "per pasta" (review round 2).
-  it.each(['Red Pepper', 'Super', 'Mini', 'Organic', 'Licorice', 'Beetroot', 'Fiesta', 'Caper'])(
+  it.each(['Red Pepper', 'Super', 'Mini', 'Organic', 'Caprice', 'Beetroot', 'Fiesta', 'Caper'])(
     'every form above is still held after "%s"',
     (prefix) => {
+      expect(decideFastPath(named(prefix), CLEAR).via).toBe('safe'); // the prefix alone proves nothing
       const missed = Object.values(GRAIN_FOOD_FORMS).flat().filter((f) => decideFastPath(named(`${prefix} ${f}`), CLEAR).via !== 'grain_name');
       expect(missed).toEqual([]);
     }
   );
+
+  // Nor because of what it's compounded with: each guard covers one whole word.
+  it.each([
+    'Fudgeschnitte', 'Orangeschnitte', 'Volkorenrijstcrackers', 'Volkorenrijstpasta', 'Vollkornreiswaffeln', 'Pfannküchen',
+    'Brotaufstrich mit Keks', 'Broodbelegkoek', 'Rice Cakes & Cookies', 'Root Beer Cake', 'Pasta Sauce with Spaghetti',
+  ])('%s is still held', (name) => {
+    expect(decideFastPath(named(name), CLEAR).via).toBe('grain_name');
+  });
 
   it.each([
     // Foods that only look like the words above, or are made without gluten
@@ -573,6 +582,9 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
     'Snoep; bevat: melk, soja', 'Candy; Allergy Advice: Milk, Soy.', 'Candy; Allergen Information: Milk, Soy.',
     'Snoep; allergenen: melk, soja.', 'Caramels; al·lèrgens: llet, soja.', 'Caramels; aŀlèrgens: llet, soja.',
     'Candy; Contains: one or more of the following: milk, soy.', 'Candy; contains two allergens: milk, soy',
+    'Candy (Allergy Advice – may contain): milk, soy.', 'Candy [May contain]: milk, soy.', 'Candy (Allergens): milk, soy.',
+    'Candy (may contain) milk, soy',
+    'Whey (contains milk), sugar, salt', // a real list: a note in brackets ends it, which only costs speed
     'Caramelos; información sobre alérgenos: leche, soja', 'Candy; made in a facility that handles milk, soy',
     'Candy; produced on shared equipment with milk, soy', 'Candy; store in a cool, dry place',
   ])('%j goes to Claude', (text) => {
@@ -584,7 +596,7 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
     'Purified water, vitamin B. 12, salt', 'Puré de manzana (65,5%), puré de arándano (34,5%)', 'sugar,\nsalt',
     'Ingredients:\nCorn, oil, salt', 'INGREDIENTS\nCorn, oil, salt', 'Zutaten: Mais, Salz', 'Peanuts, contains 2% or less of: salt, sugar',
     'Peanuts, contains less than 2% of salt, sugar', 'Peanuts, contains two percent or less of salt, sugar',
-    'Whey (contains milk), sugar, salt', 'Corn, salt. Contains: milk', 'Peanuts, salt, may contain milk',
+    'Sugar, salt, whey (contains milk)', 'Corn, salt. Contains: milk', 'Peanuts, salt, may contain milk',
   ])('%j still settles safe', (text) => {
     expect(decideFastPath(off({ ingredients_text: text }), CLEAR).via).toBe('safe');
   });
@@ -608,6 +620,11 @@ describe('decideFastPath: a single-item list never settles safe (F5 disputes, 20
     for (const text of [`Ingredients: ${name}`, `${name}. May contain milk, soy.`, `${name} (contains milk, soy).`, `Ingredients: ${name}; contains: milk, soy`]) {
       expect(decideFastPath(off({ product_name: name, ingredients_text: text }), CLEAR).via, text).toBe('single_item');
     }
+    const three = 'Green apple jumbo twists, green apple, family pack';
+    for (const tail of ['', '. Contains: milk, soy.', ' — Contains: milk, soy.', ' – Store in a cool, dry place.', ' 200 g, resealable']) {
+      expect(decideFastPath(off({ product_name: three, ingredients_text: three + tail }), CLEAR).via, tail).toBe('single_item');
+    }
+    expect(decideFastPath(off({ product_name: 'Peanuts', ingredients_text: 'Peanuts, salt.' }), CLEAR).via).toBe('safe');
     expect(decideFastPath(off({ product_name: 'Peanuts, salted', ingredients_text: 'Peanuts, salt.' }), CLEAR).via).toBe('safe');
   });
 
