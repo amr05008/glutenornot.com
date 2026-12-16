@@ -103,6 +103,8 @@ A prioritized todo list for improving the GlutenOrNot monorepo (web PWA + React 
   - TypeSafe's Jev answers first on Open Food Facts barcodes it's sure of. Jev itself takes ~0.2 s against Opus's ~3 s; the response adds the database lookup.
   - Claude runs on every scan and audits each settled verdict (`engine_audit`). The F5 tripwire watches for a served `safe` that Claude disputes.
   - Stage 2 waited on two preconditions. The F4 data gate cleared 2026-10-18 (50 shadowed safes, 0 disagreements). The product-name meat check shipped in PR #47 (2026-11-08): a meat or poultry word in the name holds a fast `safe` for Claude, and the name never goes to TypeSafe.
+  - The first two F5 disputes (2026-12-01 and 12-02) led to the incomplete-record checks, live since 2026-12-16 (PR #59): a name that suggests a gluten-grain food, or a one-item list, holds a fast `safe` for Claude.
+- [ ] **Allowlist `detected_language` on photo `scan` events** (found in PR #59). It's copied from the model's reply unchecked, as `confidence` was until that PR.
 - [ ] **Fix the shared `isGlutenFamilyTag`** (decision 007 follow-up). It's case-sensitive and English-only, so it misses `en:Glutine` and ~12 other forms. The fix changes Claude's inputs, so it needs its own eval run.
 
 ### Error Monitoring & Observability

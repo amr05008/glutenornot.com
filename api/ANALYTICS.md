@@ -13,7 +13,7 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
 
 **`scan`** — one per successful analysis, both OCR and barcode paths. **Keep `scan` success-only** — existing dashboard insights count it as successful scans. Properties:
 
-- `confidence` (both paths): `high` | `medium` | `low`. Since PR #59 any other value the model writes is dropped, so free text can't reach an event.
+- `confidence` (both paths): `high` | `medium` | `low`. Since PR #59 (2026-12-16) any other value the model writes is dropped, so free text can't reach an event.
 - `claude_via` (both paths, whenever Claude served the verdict) — which route
   answered the Claude call (decision 008): `anthropic` (direct) or
   `openrouter` (the same model through the OpenRouter fallback, on Bedrock or
@@ -154,7 +154,7 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
     every check listed before it, so
     its count is the fast safes the check stopped. Only the value is
     recorded, never the name), `grain_name` and `single_item` (since
-    PR #59's deploy; the incomplete-record checks added after the 2026-12-01 and 12-02 F5 disputes,
+    2026-12-16 11:37 UTC, PR #59's deploy; the incomplete-record checks added after the 2026-12-01 and 12-02 F5 disputes,
     in that order after `meat_name`: the name suggests a food made with a
     gluten grain, or the list holds one item. A hit means every check
     listed before it passed; a record that two of them would hold is counted

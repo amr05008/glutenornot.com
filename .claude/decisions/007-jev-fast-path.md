@@ -197,7 +197,8 @@ On the barcode path, for Open Food Facts records only:
   the first two F5 disputes, 2026-12-01 and 12-02, both `incomplete`).
   - Live Jev settled 15 of 19 synthetic incomplete records `safe`, such as
     "Spaghetti" listing water and salt. It never sees the name.
-  - Two checks now follow the meat-name check: `grain_name` (the name suggests
+  - Two checks now follow the meat-name check (PR #59, merged as `ea53ef1`,
+    live 2026-12-16 11:37 UTC): `grain_name` (the name suggests
     a food made with a gluten grain) and `single_item` (the list holds one
     item). They cost 14 of 162 replayed safes; unsafe was unchanged.
   - With names isolated (lists swapped, tags cleared, scores forced clear), the
