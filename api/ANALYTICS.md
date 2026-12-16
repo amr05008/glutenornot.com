@@ -13,7 +13,7 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
 
 **`scan`** — one per successful analysis, both OCR and barcode paths. **Keep `scan` success-only** — existing dashboard insights count it as successful scans. Properties:
 
-- `confidence` (both paths)
+- `confidence` (both paths): `high` | `medium` | `low`. Since PR #59 any other value the model writes is dropped, so free text can't reach an event.
 - `claude_via` (both paths, whenever Claude served the verdict) — which route
   answered the Claude call (decision 008): `anthropic` (direct) or
   `openrouter` (the same model through the OpenRouter fallback, on Bedrock or
@@ -150,9 +150,15 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
     recorded in every `JEV_MODE`, Stage 1 too: the record cleared every other check for
     `safe`, but the product name names meat or poultry, such as "Chicken
     Broth". Jev never reads the name and Claude does, so a meat product
-    whose list doesn't name the meat goes to Claude. It's checked last, so
-    its count is exactly the fast safes the check costs. Only the value is
-    recorded, never the name). Skipped:
+    whose list doesn't name the meat goes to Claude. It's checked after
+    every check listed before it, so
+    its count is the fast safes the check stopped. Only the value is
+    recorded, never the name), `grain_name` and `single_item` (since
+    PR #59's deploy; the incomplete-record checks added after the 2026-12-01 and 12-02 F5 disputes,
+    in that order after `meat_name`: the name suggests a food made with a
+    gluten grain, or the list holds one item. A hit means every check
+    listed before it passed; a record that two of them would hold is counted
+    under the first. Neither records the name or the text). Skipped:
     `source` (not Open Food Facts), `no_text`, `gf_label`, `label_text`,
     `signal_note` (the code gates), `no_key`. Absent on `timeout` / `error`.
   - `jev_ms`: Jev's round-trip. Absent when Jev wasn't asked.

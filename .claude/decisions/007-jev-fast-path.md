@@ -157,6 +157,14 @@ On the barcode path, for Open Food Facts records only:
       clean lists every time, so the name check is the only thing holding
       them;
     - p50 99 ms, p95 172 ms from a Mac.
+  - **FULL run for the incomplete-record checks** (2026-12-16, PR #59's merge
+    gate, on `2c716ed`):
+    - 46 cases, 127 Jev samples: **0 settled false-safe** and 0 false unsafe;
+      17 cases were gated;
+    - 18 samples settled (8 safe, 10 unsafe), down from 20: BC2, expected
+      safe, now goes to Claude on its name (`grain_name`);
+    - F13 to F16 fell through on the new checks in all 5 samples each;
+    - p50 72 ms, p95 344 ms from a Mac.
 
 ## Costs and risks
 
@@ -181,10 +189,25 @@ On the barcode path, for Open Food Facts records only:
       safes was a false "ham" inside "Champions".
   - Stage 1 is unaffected, because it never serves a Jev `safe`.
   - **Built 2026-11-07, shipped 2026-11-08** (PR #47, merged as `6f64f1f`):
-    - `nameMarksMeat` in `decideFastPath` is the last check before `safe`, and a hit is recorded as `jev_via = meat_name`;
+    - `nameMarksMeat` in `decideFastPath` was then the last check before `safe`, and a hit is recorded as `jev_via = meat_name`;
     - Pi's review took 3 rounds. Rounds 1 and 2 found missing species names and non-English plurals (Entenfond, Canards confits, Conigli). The vocabulary became a per-language singular-and-plural matrix in the tests;
     - on the 996-record replay it held 1 of 167 settled safes ("Bunte Pepperoni", German for peppers), and unsafe was unchanged;
     - `api/ENGINES.md` has the details.
+- **An incomplete record can read as a tidy list** (found 2026-12-16, after
+  the first two F5 disputes, 2026-12-01 and 12-02, both `incomplete`).
+  - Live Jev settled 15 of 19 synthetic incomplete records `safe`, such as
+    "Spaghetti" listing water and salt. It never sees the name.
+  - Two checks now follow the meat-name check: `grain_name` (the name suggests
+    a food made with a gluten grain) and `single_item` (the list holds one
+    item). They cost 14 of 162 replayed safes; unsafe was unchanged.
+  - With names isolated (lists swapped, tags cleared, scores forced clear), the
+    name checks hold 289 of the bake-off's 404 named gluten products (72%). The
+    rest include brand-only names, vague descriptions and foods the list
+    doesn't know.
+  - Aaron kept `JEV_MODE=full` while this was fixed (2026-12-16), given how
+    few scans there are, instead of F5's step back to `unsafe`.
+  - 3 of the 19 still settle `safe` (a sub-list on its own, or a missing start
+    under a neutral name). `api/ENGINES.md` has the details.
 - **A second engine**: every future verdict rule is written in the prompt and
   checked against this rule. A rule that changes what `safe` means must also
   pass the fast-path live eval. For example, decision 006 made natural flavors

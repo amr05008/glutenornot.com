@@ -1171,6 +1171,165 @@ function nameMarksMeat(name) {
   return typeof name === 'string' && MEAT_NAME_PATTERN.test(stripAccents(name.toLowerCase()));
 }
 
+// Two F5 disputes (2026-12-01 and 12-02): Jev's `safe` was served and Claude
+// said caution/`incomplete`. Live Jev scores a tidy list that leaves out the
+// flour as complete ("Spaghetti": water, salt), because it never sees the name.
+// So a name that usually means gluten (bread, pasta, biscuits, beer, licorice)
+// also blocks a fast `safe` (jev_via = 'grain_name'), and Claude reads the name
+// and the list together. Same terms as the meat words above: not sent to Jev,
+// lowercased and accent-stripped, whole words with their plurals, the same
+// languages, and Jev's unsafe never reads it. A rice cracker or a gluten-free
+// loaf goes to Claude too: slower, and it fails if both Claude routes are down.
+// A glossary can't know brand names (ENGINES.md has the measured reach).
+//
+// Guarded, because they mostly name something without flour: pasta and pizza
+// sauce, "pasta de cacao", rice cakes, root and ginger beer, ginger ale, "pâte
+// à tartiner", "pâtes de fruits", "queso de pasta azul" (blue cheese), tart
+// cherries (so no bare "tart").
+const NOT_A_PASTE =
+  '(?!\\s+(?:sauces?|(?:de|di|d)[\\s\'’]+(?:cacao|cacau|cacahuetes?|tomates?|pomodor[oi]|azeitonas?|aceitunas?|oliv[ae]s?|olive|sesamo|acciughe|mandorle|almendras?|amendoas?|nocciole|pistacchi[oi]?|ajo|alho|curry|miso))(?!\\p{L}))';
+// An exception here can serve a wrong `safe`, and a missing one only costs
+// speed, so each is whole-word and narrow. "Salsa para pasta", "sauce pour
+// pâtes": a sauce for the dish (never "Black Pepper Pasta").
+const NOT_SAUCE_FOR =
+  '(?<!(?<!\\p{L})(?:salsas?|sauces?|sugo|so(?:ß|ss)e|saus|molhos?) (?:for|para|pour|per|fur|voor) )';
+const GRAIN_NAME_WORDS = [
+  // English
+  '\\p{L}+breads?', 'shortcakes?', 'hotcakes?', 'teacakes?', 'plumcakes?', 'pittas?', 'crumpets?', 'rusks?', 'wholemeal', 'pop tarts?',
+  'eclairs?', 'profiteroles?', 'baklavas?', 'pierogis?', 'calzon[ei]s?', 'croque (?:monsieur|madame)',
+  'breadsticks?', 'shortbreads?', 'sourdoughs?', '(?<!tootsie )rolls', 'yorkshire puddings?', 'digestives?',
+  '(?:ginger|brandy) ?snaps?', '(?:ice cream|sundae|waffle|sugar) cones?', 'fish (?:sticks?|fingers?)', 'fish ?(?:&|and|n|[\'’]n[\'’]?) ?chips',
+  'nuggets?', 'onion rings?', 'tempura', 'toasts?', 'tiramisu', 'multigrain', 'tabbouleh', 'krapfen',
+  'breads?', 'loaf', 'loaves', 'buns?', '(?:dinner|bread|egg|spring|cinnamon|crescent) rolls?', 'bagels?', 'baguettes?',
+  'croissants?', 'ciabattas?', 'pitas?', 'naans?', 'tortillas?', 'wraps?', 'croutons?', '(?:pie |pizza )?crusts?', 'doughs?',
+  `(?<!(?<!\\p{L})(?:queso|formaggio) (?:de|a) )${NOT_SAUCE_FOR}pastas?${NOT_A_PASTE}`, 'spaghettis?', 'macaronis?', 'mac ?(?:&|and|n|[\'’]n[\'’]?) ?cheese', 'lasagn(?:a|e)s?', 'raviolis?',
+  'tortellinis?', 'pennes?', 'linguin[ei]', 'fettuccin[ei]', 'rigatoni', 'fusilli', 'vermicelli', 'ramen', 'udon',
+  'noodles?', 'dumplings?', 'gyozas?', 'potstickers?', 'wontons?', 'cookies?', 'biscuits?', 'crackers?', 'pretzels?',
+  'wafers?', '(?<!(?<!\\p{L})rice )cakes?', 'cupcakes?', 'cheesecakes?', 'muffins?', 'brownies?', 'dough?nuts?', 'donuts?',
+  'pastry', 'pastries', 'pies?', 'pancakes?', 'waffles?', 'scones?', 'pizzas?(?!\\s+sauces?(?!\\p{L}))', 'granolas?', 'cereals?',
+  'corn ?flakes?', '(?<!(?<!\\p{L})(?:root|ginger) )beers?', '(?<!(?<!\\p{L})ginger )ales?', 'lagers?', 'stouts?', 'pilsners?', 'flours?',
+  'stuffings?', 'sandwich(?:es)?', 'burritos?', 'samosas?', 'breaded', 'battered', 'licorices?', 'liquorices?',
+  // French
+  'vermicelles?', 'brioch(?:e|ette)s?', 'gressins?', 'ravioles?', 'speculoos', 'croutes?', 'taboules?', 'feuillet(?:e|es|ee|ees)',
+  'marbres?', 'cornets?', 'brisees?',
+  'pains?', 'biscottes?', 'gateaux?', 'gaufr(?:e|ette)s?', 'crepes?', 'galettes?', 'sables?', 'madeleines?',
+  `${NOT_SAUCE_FOR}pates(?!\\s+(?:de fruits?|a tartiner))`, 'pate (?:feuilletee|brisee|sablee|a pizza|a pain)', 'nouilles?', 'coquillettes?',
+  'quiches?', 'tartes?', 'tartelettes?', 'bieres?', 'cereales?', 'farines?', 'beignets?', 'reglisses?', 'panes?', 'panees?',
+  // Spanish, Catalan, Portuguese ("panes" is above)
+  'lasanas?', 'bizcochitos?', 'boll(?:o|ito)s?', 'sobaos?', 'tostaditas?', '(?<!(?<!\\p{L})(?:avellanas?|almendras?|nuec(?:es)?|castanas?|pipas|semillas|ametllas|amendoas) )tostadas?', 'barquillos?', 'rosquill(?:a|eta|ete)s?',
+  'pastis(?! de marseille)', 'pastissos', 'pasteis', 'macarroes', 'pans?', 'panecillos?', 'pa', 'pao', 'paes', 'galletas?', 'galet(?:a|es)', 'bizcochos?',
+  'magdalen(?:as?|es)', 'pastel(?:es)?', 'tartas?', 'fideos?', 'fideus', 'macarron(?:es|s)?', 'macarrao', 'espaguetis?',
+  'esparguete', 'harinas?', 'farinhas?', 'empanad(?:a|illa)s?', 'rebozad[oa]s?', 'empanad[oa]s?', 'croquet(?:as?|es)', 'churros?',
+  'cervezas?', 'cerves(?:a|es)', 'cervejas?', 'cereais', 'regaliz', 'bolachas?', 'biscoitos?', 'bolos?', 'massas?', 'torradas?',
+  // Italian
+  'farfalle', 'conchiglie', 'bucatini', 'paccheri', 'ziti', 'cannelloni', 'manicotti', 'pappardelle', 'tagliolini', 'ditalini',
+  'stelline', 'agnolotti', 'cappelletti', 'mezzelune', 'fregola', 'merendin[ae]', 'panzerott[oi]',
+  'pani', 'grano duro', 'pizzett[ae]', 'frollin[oi]', 'grissinett[oi]', 'tarallin[oi]', 'colomb[ae]', 'cantucc(?:i|ini)', 'krumiri',
+  'tramezzin[oi]', 'sfogliatin[ae]', 'tortin[oi]', 'fres(?:e|elle)', 'pins[ae]', 'savoiardi', 'passatelli',
+  'pane', 'panin[oi]', 'grissin[oi]', 'biscottat[ei]', 'biscott[oi]', 'tarall[oi]', 'tarallucci', 'piadin[ae]', 'focacc(?:ia|e)',
+  'pizze', 'tort[ae]', 'crostat[ae]', 'crostin[oi]', 'cornett[oi]', 'panetton[ei]', 'pandoro', 'gnocchi', 'tagliatelle',
+  'orecchiette', 'maccheroni', 'birr[ae]', 'farin[ae]', 'cereali', 'impanat[aeio]', 'liquirizia',
+  // German and Dutch, as whole words (their compounds are below)
+  'stollen', 'radler', 'deeg', 'noedels?', 'kroket(?:ten)?', 'tosti(?:s|\'s)?', 'sprits',
+];
+// German and Dutch compounds (Vollkornbrot, Butterkekse, stroopwafels), guarded
+// against Brotaufstrich and broodbeleg (what goes on the bread), bloemkool
+// (cauliflower), zonnebloemolie (sunflower oil), gebackene Bohnen (baked beans)
+// and Spanish brotes (sprouts). nameSuggestsGluten drops Küchen- (kitchen).
+const GRAIN_NAME_STEMS = [
+  'brot(?!aufstrich|belag|es(?!\\p{L}))', 'broetchen', 'brod(?!\\p{L})', 'keks', 'kuchen', 'torte', 'geback(?!en\\p{L}* bohnen)', 'nudel', 'teig',
+  'sp(?:a|ae)tzle', 'semmel', 'breze', 'zwieback', 'wa(?:f|ff)el', 'bier', 'bretzel', 'toast(?!ed)', 'grie(?:ß|ss)', 'backfisch', '(?<!(?<!\\p{L})ge)schnitte', 'spekulatius', 'pl(?:a|ae)tzchen', 'h(?:o|oe)rnchen', 'm(?:u|ue)sli', 'muesli', 'mehl',
+  'paniert', 'maultasche', 'kn(?:o|oe)del', 'strudel', 'lakritz',
+  'vollkorn(?!reis(?!\\p{L}))', 'volkoren(?!rijst(?!\\p{L}))', 'speculaas', 'kruidnoten', 'pepernoten', 'pastasalade', 'bitterbal',
+  'brood(?!beleg)', 'broden(?!\\p{L})', 'koek', 'beschuit', 'taart', 'gebak', '(?<!zonne)bloem(?!kool|en|pje)', '(?<!\\p{L})meel', 'deegwaren', 'gepaneerd',
+];
+const GRAIN_NAME_PATTERN = new RegExp(
+  `(?<!\\p{L})(?:${GRAIN_NAME_WORDS.join('|')})(?!\\p{L})|${GRAIN_NAME_STEMS.join('|')}`,
+  'u'
+);
+
+/**
+ * Does the product name suggest a food usually made with a gluten grain, or
+ * name a grain, oats or gluten outright? Read locally, never sent to Jev.
+ */
+function nameSuggestsGluten(name) {
+  if (typeof name !== 'string') return false;
+  // Invisible characters go (a soft hyphen inside "Spaghetti"), and any run of
+  // spaces, dashes and joiners is one space, so "Rice-Cakes" and "Fish_Sticks"
+  // read like their spaced forms. Two words hide a stem:
+  // Butterschmalz (clarified butter) has "malz", Küchenkräuter (kitchen herbs)
+  // has "kuchen" once its accent is gone.
+  const words = name.normalize('NFC').toLowerCase().replace(/\p{Cf}/gu, '').replace(/[\s\p{Pd}_.+/]+/gu, ' ').replace(/schmalz|(?<!\p{L})k(?:ü|ue)chen/gu, '');
+  return GRAIN_NAME_PATTERN.test(stripAccents(words)) || GLUTEN_GRAIN_PATTERN.test(words) || textBlocksSafe(words);
+}
+
+// Where an ingredient list turns into an allergen, facility or storage note, in
+// the languages above, on accent-stripped text. "Contains 2% or less of" is
+// still the list. A note in brackets ends it too ("whey (contains milk), salt"):
+// that can only under-count, which sends the record to Claude. A glossary, so a
+// note worded some other way can still count.
+const LOW_PERCENT = ' ?:? ?(?:less than|(?:\\d+(?:[.,]\\d+)?|one|two) ?(?:%|percent|per cent))';
+// That clause ends a list, so one that opens with it has lost its main ingredients.
+const OPENS_WITH_LOW_PERCENT = new RegExp(`^ ?contains?${LOW_PERCENT}`, 'u');
+const NOTE_START = [
+  'may (?:also )?contain', `contains?(?!${LOW_PERCENT})`, 'al(?:l|[.·]l)?erg\\p{L}*', 'traces?',
+  '(?:made|produced|manufactured|processed|packed|packaged|prepared) (?:in|on)', 'store', 'keep',
+  'peut (?:aussi )?contenir', 'contient', 'fabrique', 'puede contener', 'contiene', 'trazas', '(?:elaborado|fabricado) en',
+  'pot contenir', 'conte', 'pode conter', 'contem', 'puo contenere', 'tracce', 'prodotto in',
+  'kann', 'enthalt', 'spuren', 'hergestellt', 'kan', 'bevat', 'sporen', 'geproduceerd',
+].join('|');
+const NOTE_PATTERN = new RegExp(`(?<!\\p{L})(?:${NOTE_START})(?!\\p{L})`, 'u');
+const LIST_HEADING = /^ ?(?:ingr\p{L}*|zutaten|composition|composicion|composizione|composicao)(?!\p{L}) ?:?\s?/u;
+
+/**
+ * Where the product name ends when the list opens with it, word for word,
+ * ignoring punctuation; 0 when it doesn't. `word` says what a word is.
+ */
+function endOfOpeningName(list, name, word) {
+  const words = stripAccents(name.toLowerCase()).match(word) ?? [];
+  let matched = 0;
+  for (const found of list.matchAll(word)) {
+    if (found[0] !== words[matched]) return 0;
+    if (++matched === words.length) return found.index + found[0].length;
+  }
+  return 0;
+}
+
+/** Entries in the list's first sentence, up to a recognized note. A decimal comma doesn't separate. */
+function countItems(list) {
+  const note = list.search(NOTE_PATTERN);
+  // "información sobre alérgenos": the whole entry is the note, not its tail.
+  const body = note < 0 ? list : list.slice(0, Math.max(0, list.slice(0, note).search(/[,;.\n][^,;.\n]*$/)));
+  const first = body.split(/\n|[.!?](?=\s|$)/).find((s) => /\p{L}/u.test(s)) || '';
+  return first.replace(/(\d),(?=\d)/g, '$1.').split(/[,;]/).filter((s) => /\p{L}/u.test(s)).length;
+}
+
+/**
+ * Is the "list" one item, like "Candy" or a product description? Jev scores
+ * those as complete lists. Any one of these says yes, so a rule can only add
+ * to what the others hold:
+ * - it counts as one item as written ("Candy; may contain milk, soy");
+ * - it opens with the product name, and counting that name as one item,
+ *   however it's punctuated, leaves nothing else;
+ * - it opens with a product name that has a comma in it;
+ * - it opens with "Contains 2% or less of", the tail of a list whose start is gone.
+ * Real one-ingredient foods go to Claude too. It counts separators, not
+ * meaning: a description with a comma in it still reads as two items.
+ */
+function listsOneItem(text, productName) {
+  const list = stripAccents(text.toLowerCase())
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/\n[\n ]*/g, '\n')
+    .replace(/([,;]) ?\n/g, '$1 ')
+    .replace(LIST_HEADING, '');
+  if (countItems(list) < 2 || OPENS_WITH_LOW_PERCENT.test(list)) return true;
+
+  const name = typeof productName === 'string' ? productName : '';
+  const afterName = endOfOpeningName(list, name, /\p{L}+/gu);
+  if (afterName > 0 && countItems(`name${list.slice(afterName)}`) < 2) return true;
+  return /[,;]/.test(name) && endOfOpeningName(list, name, /[\p{L}\p{N}]+/gu) > 0;
+}
+
 /**
  * The code gates, run before Jev is asked: a hit names why the fast path
  * doesn't judge this record, and Claude answers alone. Null means ask Jev.
@@ -1298,8 +1457,11 @@ function decideFastPath(product, scores) {
   const listOk = scores.is_ingredient_list >= LIST_OK_AT && scores.looks_complete >= LIST_OK_AT;
   const danger = Math.max(...JEV_DANGER.map((k) => scores[k]));
   if (!tagged && !worded && listOk && danger < CLEAR_BELOW) {
-    // Last, so `meat_name` counts exactly the fast safes the name check costs.
+    // Last, so a hit here means nothing above stopped the safe. The first match
+    // is the one recorded; `meat_name` stays first, as it has been since PR #47.
     if (nameMarksMeat(product.product_name)) return { settled: false, via: 'meat_name' };
+    if (nameSuggestsGluten(product.product_name)) return { settled: false, via: 'grain_name' };
+    if (listsOneItem(text, product.product_name)) return { settled: false, via: 'single_item' };
     return { settled: true, via: 'safe', result: fastPathResult('safe') };
   }
   let via = 'not_clear';

@@ -27,7 +27,7 @@ Decision 007 explains why Jev exists, decision 008 why the fallback exists, and 
 | **Config** | `TYPESAFE_API_KEY` + `JEV_MODE` | `ANTHROPIC_API_KEY` + `CLAUDE_SPEED` | `OPENROUTER_API_KEY` |
 | **Off switch** | `JEV_MODE=off`, then redeploy | none: it's the judge of record. `CLAUDE_SPEED=standard`, then redeploy, turns off fast mode only | remove the key, then redeploy |
 | **Budget** | 800 ms, no retries, in parallel with Claude | 25 s per attempt, retries on overload | one 25 s attempt |
-| **Data sent** | ingredient text only (the rule reads the product name on our server, for the meat-name check, and never sends it) | ingredient text; for a barcode, also the product name | same as direct |
+| **Data sent** | ingredient text only (the rule reads the product name on our server, for the name checks, and never sends it) | ingredient text; for a barcode, also the product name | same as direct |
 
 The two newer engines work on different axes, and that's what keeps this manageable:
 
@@ -62,7 +62,7 @@ Stage 2 had two preconditions: the F4 data gate, which cleared on 2026-10-18, an
 
 Claude reads the product name; Jev and the rule read only the ingredient list. Take a meat or poultry product whose list doesn't name the meat, such as a "Chicken Broth" listing water, salt and natural flavor. Claude calls it `caution` (`undeclared_source`: flavorings in a meat product). Jev's `meat_poultry` question can't see the meat, so without this check the rule could settle it `safe`.
 
-- **What it does:** `nameMarksMeat` (`api/barcode.js`) is the last check before a `safe` settles. A meat or poultry word in the Open Food Facts product name sends the scan to Claude, with `jev_outcome = fell_through` and `jev_via = meat_name`.
+- **What it does:** `nameMarksMeat` (`api/barcode.js`) runs after every other check but the two below, just before a `safe` settles. A meat or poultry word in the Open Food Facts product name sends the scan to Claude, with `jev_outcome = fell_through` and `jev_via = meat_name`.
 - **Unsafe is untouched.** The unsafe branch runs first and never reads the name. The check isn't a code gate either, so Jev is still asked.
 - **Matching:** whole words on the lowercased, accent-stripped name ("ham" never matches inside "Champions"), in `GLUTEN_GRAIN_PATTERN`'s languages.
   - Each language's meat and poultry species are covered, singular and plural (chickens, Enten, lam, canards, conejos, conigli), along with processed meats and the stock words (broth, bouillon, Brühe, fond, caldo, brodo). `fast-path.test.js` holds the singular-and-plural matrix per language; a new word goes in with both forms.
@@ -71,6 +71,20 @@ Claude reads the product name; Jev and the rule read only the ingredient list. T
   - What it misses (fish, pâtés, brand-only names) still has Jev's own `meat_poultry` question on the list. Close a gap test-first, with a look-alike control.
 - **Privacy:** the name stays on our server. It isn't sent to TypeSafe, and no event records it; `meat_name` is the only trace.
 - **Cost:** on the bake-off's 996 records, replayed with Jev's recorded scores, it held 1 of 167 settled safes. That was "Bunte Pepperoni", German for peppers; widening the vocabulary after review held no more. Unsafe stayed at 342. A false hit costs only speed, because Claude answers.
+
+### The incomplete-record checks (Jev's `safe` only)
+
+On 2026-12-01 and 12-02 Jev's `safe` was served and Claude said `caution` (`incomplete`): the first two F5 disputes, 2 of 103 served safes. The products aren't recorded, so the cause can't be confirmed. Probing live Jev on synthetic records on 2026-12-16 showed the likely one. Jev catches a list cut off mid-word, but scores a tidy list that leaves out the flour as complete: "Spaghetti" listing water and salt, or "Candy" listing "Candy". 15 of 19 such records settled `safe`.
+
+Two checks run after the meat-name check, and each sends the scan to Claude:
+
+- **`grain_name`** (`nameSuggestsGluten`): the product name suggests a food usually made with a gluten grain (bread, pasta, biscuits, pizza, beer, licorice), or names a grain, oats or gluten outright. Claude reads the name and the list together. It follows the meat-name check's terms: the same languages, whole words plus guarded German and Dutch stems, a singular-and-plural matrix in `fast-path.test.js`, and no name field sent to TypeSafe or put in an event. (Claude gets the name, as it always has. Jev gets the ingredient text unchanged, so a list that is only the product's name does carry it.)
+- **`single_item`** (`listsOneItem`): the list holds one item, counting only its first sentence and stopping at a recognized allergen, facility or storage note ("Candy; may contain milk, soy"), and counting a product name the list opens with as one item, however it's punctuated (a name with its own comma holds the record outright). A list that opens with "Contains 2% or less of" has lost its start, so it's held too. A note in brackets ends the list too, so a few real lists ("whey (contains milk), salt") go to Claude. The notes are a glossary too, so one worded some other way can still count. That's a bare name or a description more often than a recipe. Real one-ingredient foods (pumpkin seed oil) go to Claude too.
+- **Unsafe is untouched**, as with the meat-name check.
+- **Cost:** on the 996 records with fresh Jev scores (2026-12-16), they held 14 of 162 settled safes, all `safe` by Opus: 1 on the name and 13 on the single item. Unsafe stayed at 344. A held scan also needs a Claude route to be up, where a served Jev `safe` didn't.
+- **Reach of the name check:** 404 named records in that set were `unsafe` by Opus. With the names isolated (each list swapped for "Water, salt.", tags cleared, every Jev score forced clear), the two name checks hold 289 (72%). That measures the vocabulary, not production: on real records the tag and word checks stop most of these first. The word list was widened on this same set, so expect less on new products. The other 115 include brand-only names ("Pick up", "Pim's"), vague descriptions and foods the list doesn't know.
+- **Exceptions are narrow on purpose.** A missing exception costs speed, and a loose one can serve a wrong `safe`: "Black Pepper Pasta" once slipped through the guard for Italian "per pasta". `fast-path.test.js` re-checks every food form behind ordinary words.
+- **Still open:** a description with a comma in it counts as two items, and a record with no name gets no name check. Of those 19 synthetic records, 3 still settle `safe`: two sub-lists on their own ("Filling: sugar, glucose syrup, cocoa butter.") and one list missing its start under a neutral name. Claude's audit is the only net there.
 
 ## What triggers the fallback
 

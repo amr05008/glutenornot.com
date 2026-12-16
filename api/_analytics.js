@@ -47,6 +47,10 @@ function normalizeRetakeAfter(raw) {
   return typeof raw === 'string' && RETAKE_REASONS.includes(raw) ? raw : null;
 }
 
+// `confidence` is written by the model, so only the three known values may reach
+// an event: free text there could carry the product name.
+const CONFIDENCE_LEVELS = ['high', 'medium', 'low'];
+
 /**
  * Build the PostHog event properties for a scan, omitting absent optional fields.
  * Pure — no I/O.
@@ -86,7 +90,7 @@ function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSour
   if (jevOutcome != null) props.jev_outcome = jevOutcome;
   if (jevVia != null) props.jev_via = jevVia;
   if (jevMs != null) props.jev_ms = jevMs;
-  if (confidence != null) props.confidence = confidence;
+  if (CONFIDENCE_LEVELS.includes(confidence)) props.confidence = confidence;
   // Barcode path only: splits caution verdicts into "the database had no
   // ingredient data" vs a real judgement call on actual ingredients.
   if (hadIngredientData != null) props.had_ingredient_data = hadIngredientData;

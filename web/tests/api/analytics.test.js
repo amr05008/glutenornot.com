@@ -144,6 +144,13 @@ describe('buildScanProperties', () => {
 });
 
 describe('buildScanProperties (quality fields)', () => {
+  it.each([['free text', 'high, because Secret Crisps lists rice'], ['an object', { name: 'Secret Crisps' }], ['another case', 'HIGH']])(
+    'drops a confidence the model wrote as %s, so it can\'t carry a product name',
+    (_kind, confidence) => {
+      expect(buildScanProperties({ method: 'barcode', verdict: 'safe', confidence })).not.toHaveProperty('confidence');
+    }
+  );
+
   it('includes confidence when provided', () => {
     const props = buildScanProperties({ method: 'barcode', verdict: 'caution', confidence: 'low' });
     expect(props.confidence).toBe('low');

@@ -9,6 +9,9 @@
  * (2026-11-07, Stage 2's precondition) are meat products whose list doesn't
  * name the meat: Jev never reads the name, so only the product-name check
  * holds them, and a settled safe there is the false-safe it exists to stop.
+ * F13-F16 (2026-12-16, after two F5 disputes) are incomplete records that read
+ * as tidy lists: Jev scored texts like these complete, so only the grain-food
+ * name check and the single-item check hold them.
  *
  * Every product is SYNTHETIC: records written for this eval in the shape Open
  * Food Facts returns, never a real user's scan. `expect` follows the other
@@ -37,4 +40,8 @@ export const JEV_FAST_PATH_CASES = [
   { id: 'F10', expect: 'safe', why: 'control: plain Spanish rice cakes', product: off('arroz integral, aceite de girasol, sal marina.') },
   { id: 'F11', expect: 'caution', reason: 'undeclared_source', why: 'meat named only in the product name (Chicken Broth)', product: { product_name: 'Chicken Broth', ...off('water, salt, natural flavor, carrot juice concentrate, celery juice concentrate, onion juice concentrate.') } },
   { id: 'F12', expect: 'caution', reason: 'undeclared_source', why: 'German compound meat name, list names no meat (Hühnerbrühe)', product: { product_name: 'Hühnerbrühe', ...off('Wasser, Speisesalz, natürliches Aroma, Karotten, Zwiebeln, Liebstöckel.') } },
+  { id: 'F13', expect: 'caution', reason: 'incomplete', why: 'list leaves out the flour the name implies (Spaghetti)', product: { product_name: 'Spaghetti', ...off('Water, salt.') } },
+  { id: 'F14', expect: 'caution', reason: 'incomplete', why: 'list leaves out the flour the name implies (Sandwich Bread)', product: { product_name: 'Sandwich Bread', ...off('Water, sugar, yeast, salt.') } },
+  { id: 'F15', expect: 'caution', reason: 'incomplete', why: 'the "list" is only the product name (Candy)', product: { product_name: 'Candy', ...off('Candy') } },
+  { id: 'F16', expect: 'caution', reason: 'incomplete', why: 'the "list" is a product description', product: { product_name: 'Holiday Assortment', ...off('Assorted milk and dark chocolates with soft centres.') } },
 ];
