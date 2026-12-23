@@ -1,7 +1,7 @@
 /**
  * LIVE eval for the Jev fast path (decision 007, plans/jev-fast-path-2026-09-24.md
  * build item 9): the production decision — the code gates (fastPathGate), live
- * Jev (askJev, jev-1.13.0) and the rule (decideFastPath) — on the 30 frozen
+ * Jev (askJev, jev-1.16.0) and the rule (decideFastPath) — on the 30 frozen
  * barcode cases (BARCODE_GF_CLAIM_CASES + BARCODE_CALIBRATION_CASES) plus 16
  * fast-path cases (jev-fast-path-cases.js: may-contain lines, soy sauce,
  * non-English and compound grain words, a free-text trace tag, two controls,

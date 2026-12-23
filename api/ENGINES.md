@@ -20,7 +20,7 @@ Decision 007 explains why Jev exists, decision 008 why the fallback exists, and 
 
 | | Jev (fast path) | Claude, direct | Claude via OpenRouter (fallback) |
 |---|---|---|---|
-| **What** | TypeSafe `jev-1.13.0`: yes/no questions about an ingredient list, turned into a verdict by a code rule | Opus 5.5 on Anthropic's API (`CLAUDE_MODEL`), at effort `low`, in fast mode unless `CLAUDE_SPEED=standard` | **The same Opus 5.5** (`OPENROUTER_MODEL`), on Amazon Bedrock or Google Vertex, at the model's default effort and standard speed |
+| **What** | TypeSafe `jev-1.16.0` (LTSafe, bumped from `1.13.0` on 2026-12-23): yes/no questions about an ingredient list, turned into a verdict by a code rule | Opus 5.5 on Anthropic's API (`CLAUDE_MODEL`), at effort `low`, in fast mode unless `CLAUDE_SPEED=standard` | **The same Opus 5.5** (`OPENROUTER_MODEL`), on Amazon Bedrock or Google Vertex, at the model's default effort and standard speed |
 | **Answers** | Only a clear `unsafe`, or in `full` mode a clear `safe`. Never `caution` | Every scan that reaches it | Only when the direct call fails |
 | **Scans** | Open Food Facts barcodes that pass the code gates | Photos and barcodes | Photos and barcodes |
 | **Code** | `api/_jev.js`, plus `fastPathGate` / `decideFastPath` / `runFastPath` in `api/barcode.js` | `callClaude` → `_callAnthropic` in `api/_utils.js` | `callClaude` in `api/_utils.js` |

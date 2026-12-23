@@ -121,7 +121,7 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
   `lookup_ms` and `total_ms` only. Compare engines on `total_ms`, never on
   `claude_ms`.
 - `model` — the model that produced the **served** verdict: the Claude model,
-  or `jev-1.13.0` when `engine = jev`. Omitted when no model ran (barcode hit
+  or `jev-1.16.0` (was `jev-1.13.0` before 2026-12-23) when `engine = jev`. Omitted when no model ran (barcode hit
   with no ingredient data). Makes a model swap attributable at the time it
   happens: `claude-opus-4-8` went out the same day as iOS 1.4.0 and confounded
   that release's evaluation. `claude-opus-5-5` (decision 010) replaced it with
@@ -258,7 +258,7 @@ SELECT
   (SELECT count() FROM events WHERE event = 'engine_audit' AND timestamp > now() - INTERVAL 7 DAY) AS audits
 ```
 
-**Jev silently off**: a revoked key or a retired `jev-1.13.0` turns every call
+**Jev silently off**: a revoked key or a retired `jev-1.16.0` turns every call
 into `jev_outcome = error`, and nothing breaks, because Claude answers. A
 deleted `TYPESAFE_API_KEY` turns it into `skipped` with `jev_via = no_key`.
 Both are caught by a PostHog alert:
