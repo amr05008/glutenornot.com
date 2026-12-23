@@ -19,7 +19,7 @@ import {
 // drops its undefined `criteria` when serialized). Byte-for-byte, key order
 // included: the bake-off graded exactly this payload on unseen data.
 const SDK_BODY = {
-  model: 'jev-1.13.0',
+  model: 'jev-1.16.0',
   state: { ingredients: 'water, sugar' },
   questions: {
     wheat: { type: 'noul', instructions: 'Does the list include wheat or a wheat-derived ingredient, including spelt, kamut, durum, farro, triticale, or semolina made from wheat? Semolina made from rice, corn or maize does not count. `ingredients` is a food product\'s ingredient list and may be in any language.' },
@@ -53,7 +53,7 @@ function jevResponse({ model = JEV_MODEL, scores = scoresAll(0.1), status = 200 
 describe('Jev constants (plans/jev-fast-path-2026-09-24.md F7)', () => {
   it('hardcodes the base URL and pins the model — never from the environment, never jev-latest', () => {
     expect(JEV_API_URL).toBe('https://api.typesafe.ai/v1/systemone');
-    expect(JEV_MODEL).toBe('jev-1.13.0');
+    expect(JEV_MODEL).toBe('jev-1.16.0');
     expect(JEV_TIMEOUT_MS).toBe(800);
   });
 
@@ -175,8 +175,8 @@ describe('askJev', () => {
     expect((await askJev('rice', { fetchImpl, apiKey: 'sk-test' })).outcome).toBe('error');
   });
 
-  it('rejects an answer from any other model: the thresholds were graded on jev-1.13.0', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(jevResponse({ model: 'jev-1.14.0' }));
+  it('rejects an answer from any other model: the thresholds were graded on jev-1.16.0', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jevResponse({ model: 'jev-1.13.0' }));
     expect((await askJev('rice', { fetchImpl, apiKey: 'sk-test' })).outcome).toBe('error');
   });
 

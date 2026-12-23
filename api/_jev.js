@@ -26,7 +26,7 @@
  */
 
 const JEV_API_URL = 'https://api.typesafe.ai/v1/systemone';
-const JEV_MODEL = 'jev-1.13.0';
+const JEV_MODEL = 'jev-1.16.0';
 const JEV_TIMEOUT_MS = 800;
 
 // F3: what JEV_MODE serves. `off` = today's path, Jev is never called.

@@ -30,7 +30,8 @@ On the barcode path, for Open Food Facts records only:
 1. **Claude still runs on every scan.** It starts first. Jev runs alongside it
    with an 800 ms budget and no retries, and only the ingredient text is sent.
    Called with plain `fetch` (`api/_jev.js`). The base URL is hardcoded and
-   the model is pinned to `jev-1.13.0`.
+   the model is pinned to `jev-1.16.0` (bumped from `jev-1.13.0` on 2026-12-23
+   for LTSafe support through at least 2028-12-16).
 2. **Code gates run before Jev is asked.** No Jev call when:
    - the source isn't Open Food Facts, or there's no text;
    - there's a gluten-free label tag;
@@ -165,6 +166,17 @@ On the barcode path, for Open Food Facts records only:
       safe, now goes to Claude on its name (`grain_name`);
     - F13 to F16 fell through on the new checks in all 5 samples each;
     - p50 72 ms, p95 344 ms from a Mac.
+  - **FULL run for the `jev-1.16.0` (LTSafe) bump** (2026-12-23):
+    - Replayed first on experiment 08's 796 graded Open Food Facts records
+      through the current production rules: 436 settled (**54.8%**, English
+      61.4%; 146 safe, 290 unsafe) vs `1.13.0`'s 390 (49.0%) and `1.14.0`'s
+      404 (50.8%), with **0 false-safe**, **0 false unsafe**, 0 errors, and
+      p50 88 ms / p95 169 ms / max 587 ms (0 calls > 800 ms). On the 200-item
+      dev split, the single Opus dispute (`off-3073781056334`) was experiment
+      07's known Opus 4.8 nuts-trace error, where Jev was right.
+    - 46 cases, 127 Jev samples: **0 settled false-safe** and 0 false unsafe;
+      17 cases were gated; 20 samples settled (10 safe, 10 unsafe);
+      p50 82 ms, p95 221 ms from a Mac.
 
 ## Costs and risks
 
