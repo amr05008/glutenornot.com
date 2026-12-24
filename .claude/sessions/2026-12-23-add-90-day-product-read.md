@@ -27,7 +27,7 @@ Aaron asked for a state of the union over 90 days. The existing artifact was a 7
 
 - `CLAUDE.md` - the `reports/` line now describes the product read and the retired routine
 - `reports/weekly-snapshot/README.md` - retired note at the top
-- Outside the repo: `reports/product-read/` (gitignored; `pull.py`, `sentry.py`, `build.py`, page parts), the personal skill `glutenornot-product-read`, and the artifact itself
+- Outside the repo: `reports/product-read/` (gitignored; `pull.py`, `sentry.py`, `build.py`, page parts), the personal skill `gon-report`, and the artifact itself
 
 ## Decisions
 

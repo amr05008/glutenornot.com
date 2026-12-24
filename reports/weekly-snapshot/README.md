@@ -2,7 +2,7 @@
 
 > **Retired 2026-12-23.** The Monday routine is disabled and the artifact now holds the
 > 90-day product read, built on the Mac mini from `reports/product-read/` (gitignored) by the
-> `glutenornot-product-read` skill. This file describes the old 7-day page. Keep
+> `gon-report` skill. This file describes the old 7-day page. Keep
 > `template.html`: the new page takes its fonts and base styles from it. The exclusion rules
 > below (App Review traffic, test builds) still apply to every read.
 

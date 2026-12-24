@@ -43,7 +43,7 @@ Three deployables: `web/` (vanilla-JS PWA, vitest tests in `web/tests/`), `mobil
 - `mobile/app/recents.tsx` — local-only history; a tap reopens the *saved* result, no re-scan.
 - `mobile/plugins/withSceneLifecycle.js` — local config plugin that gives the prebuilt app the UIScene life cycle (manifest + `SceneDelegate`, which owns the window and forwards links to the AppDelegate). iOS 27 won't launch an iOS 27 SDK build without it: 1.5.1 build 2 was rejected under 2.1(a) for this (2026-10-19). Delete it at the Expo SDK 57/58 upgrade (`RELEASE.md` 4d).
 - `mobile/services/review.ts` — App Store rating prompt, at most once per install; failures are swallowed so it can never break a result.
-- `reports/` — gitignored apart from `weekly-snapshot/`. The analytics artifact is now the 90-day product read (weekly and monthly views, top three next steps), built on the Mac mini from `reports/product-read/` by the personal `glutenornot-product-read` skill; that folder exists only there. `reports/weekly-snapshot/template.html` still supplies its fonts and base styles. The Monday cloud routine that refreshed the old 7-day page was disabled on 2026-12-23.
+- `reports/` — gitignored apart from `weekly-snapshot/`. The analytics artifact is now the 90-day product read (weekly and monthly views, top three next steps), built on the Mac mini from `reports/product-read/` by the personal `gon-report` skill; that folder exists only there. `reports/weekly-snapshot/template.html` still supplies its fonts and base styles. The Monday cloud routine that refreshed the old 7-day page was disabled on 2026-12-23.
 
 ## Development
 
