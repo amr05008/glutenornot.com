@@ -89,5 +89,5 @@ Opus 5.5 from 2026-12-06 17:42 UTC to 2026-12-27, against Opus 4.8 over the 30 d
 - **It matches the probe** (1.18 s photo, 0.95 s barcode).
 - **Every direct answer ran in fast mode.** No scan shows a refused fast request.
 - **The fallback answered real scans at the new pin.** On 2026-12-18, between 18:59 and 21:52 UTC, 2 barcode scans and 1 photo came back through `openrouter` at standard speed (2.7, 3.0 and 6.1 s), with direct answers before and after. That covers both paths with full scan payloads, so the runbook re-proof above is no longer needed. Why the direct route failed isn't in PostHog.
-- **Spend: still open.** It's only in the Anthropic Console.
+- **Spend: fine under the cap,** confirmed by the owner on 2026-12-27. Amounts stay out of this public repo.
 - **Side effect on verdicts:** 5.5 calls more photos `incomplete` itself; see the day-28 read in `plans/verdict-calibration-2026-09-23.md`.

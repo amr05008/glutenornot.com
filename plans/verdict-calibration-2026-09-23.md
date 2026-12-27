@@ -1111,7 +1111,7 @@ The last column leaves out the four known test scans of 2026-12-06 ~17:39.
 **Against the thresholds (T8, T7), at day 28:**
 - **Caution ≤ 40%: met on barcodes, missed on photos.** 43 of the 62 photo cautions were `incomplete`; `list_gate` accounts for 20 of those 43 (11 `no_heading`, 9 `no_end`).
 - **`other` ≤ 10% of cautions: met**, 1 of 73. It stays at 3 of 278 up to Opus 5.5 and 0 after, so T7 stays.
-- **False-safe reports from users: not checked.** PostHog can't show them. The two served Jev `safe`s that Claude disputed (2026-12-01 and 12-02) are audits, not user reports; PR #59 dealt with them.
+- **Zero false-safe reports from users: met.** The owner had received none as of 2026-12-27 (PostHog can't show them). The two served Jev `safe`s that Claude disputed (2026-12-01 and 12-02) are audits, not user reports; PR #59 dealt with them.
 - **T9 had no effect to measure:** every barcode caution came from an Open Food Facts record.
 
 **What moved after day 28:**
