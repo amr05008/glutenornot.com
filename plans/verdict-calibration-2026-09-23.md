@@ -1117,5 +1117,16 @@ The last column leaves out the four known test scans of 2026-12-06 ~17:39.
 **What moved after day 28:**
 - **Barcode cautions rose from 7% to 21% to 27%.** Every one named a reason, mostly `undeclared_source`, `oats` and `may_contain`. The first rise had no barcode-prompt change or model change behind it, so it looks like a different mix of products and people. The per-person average rose too (9%, 17%, 21%), so it isn't one heavy user. Still under 40%.
 - **The gate holds back nearly half of Claude's photo `safe`s:** 20 of 44, then 91 of 200, then 63 of 137 (gated ÷ gated plus delivered `safe`). That is steady across all three windows, and it's issue #58's case.
-- **Opus 5.5 calls photos `incomplete` on its own more often.** From 2026-11-08, on reads of 300+ characters: 21 of 238 on Opus 4.8, 42 of 209 on 5.5. The gate fires less on those reads in return, so the total moved from 40% to 45%.
+- **More photos came back `incomplete` from the model itself since Opus 5.5, but the cause isn't proven.** Re-run after the PR #63 review: reads of 300+ characters, Opus 4.8 from the list-end note (2026-11-22 01:47) to 2026-12-06 17:37, against 5.5 to 2026-12-27.
+
+  | | Opus 4.8 | Opus 5.5 | Opus 5.5 without the heaviest user |
+  |---|---|---|---|
+  | `incomplete` from the model | 9 of 119 (8%) | 42 of 209 (20%) | 31 of 167 (19%) |
+  | Held back by the gate | 30 of 119 (25%) | 53 of 209 (25%) | 31 of 167 (19%) |
+  | Either one | 39 of 119 (33%) | 95 of 209 (45%) | 62 of 167 (37%) |
+
+  - The heaviest user doesn't explain it: they account for 11 of the 42.
+  - Per person the gap is smaller: the average share went from 9% to 15%, and the share of people who got one at all barely moved (8 of 38, then 17 of 71).
+  - The two groups are different people and different photos, with no labels to grade against. So this can't say whether 5.5 is stricter, or whether those lists really were cut off.
+  - It also can't say that 5.5 catches what the gate used to: the gate's share fell only without the heaviest user.
 - **One person took 51 of the 278 photos on Opus 5.5, and 42 came back `incomplete`.** Without them the caution share is 143 of 227 (63%).

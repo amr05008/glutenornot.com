@@ -277,7 +277,7 @@ barcode path (already small-payload, 30 s timeout, per-source 5 s upstream timeo
 
 ## D2 read (run 2026-12-27)
 
-All windows are UTC, and leave out Cupertino (App Review) and `-rc` builds. Photo scans by `app_version`, from each version's first scan. A few TestFlight scans under the final 1.4.3 number are included.
+All windows are UTC, and leave out Cupertino (App Review), `-rc` builds and the known test scans of 2026-12-06 ~17:39 (one was a photo). Photo scans by `app_version`, from each version's first scan. A few TestFlight scans under the final 1.4.3 number are included.
 
 | Version | Scans | `image_kb` p50 | `total_ms` p50 | `ocr_failed` | Cancelled (photo) |
 |---|---|---|---|---|---|
@@ -285,10 +285,10 @@ All windows are UTC, and leave out Cupertino (App Review) and `-rc` builds. Phot
 | 1.4.3 | 32 | 256 | 4.2 s | 5 | 0 |
 | 1.5.0 | 225 | 292 | 3.7 s | 19 | 8 |
 | 1.5.1 | 233 | 291 | 3.3 s | 9 | 7 |
-| 1.5.2 | 372 | 274 | 2.2 s | 2 | 6 |
+| 1.5.2 | 371 | 274 | 2.2 s | 2 | 6 |
 
 - **Payload: met.** The p50 fell from 408–418 KB to 256–292 KB, better than the ~340 KB the TestFlight scans suggested.
-- **The JPEG 0.6 guard: passed.** `ocr_failed` from 1.4.3 on is 35 of 897 attempts (3.9%), against the 7.4% clean rate. 1.4.3 alone was 5 of 37, from 3 people; it hasn't recurred.
+- **The JPEG 0.6 guard: passed.** `ocr_failed` from 1.4.3 on is 35 of 896 attempts (3.9%), against the 7.4% clean rate. 1.4.3 alone was 5 of 37, from 3 people; it hasn't recurred.
 - **Cancels are visible now:** 21 on photos, with waits from 0.2 to 28 s (median 8.1 s). `interrupted` arrives too, without `elapsed_ms`, as designed. Both beacons are now proven from real installs.
 - **No photo timeouts, and one photo `network` failure** (17.5 s).
 - **T2 stays base64:** its condition was uploads still not landing inside 30 s, and nothing here shows that.

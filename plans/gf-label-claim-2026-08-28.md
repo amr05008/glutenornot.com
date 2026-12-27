@@ -288,7 +288,7 @@ All windows are UTC, and leave out Cupertino (App Review) and `-rc` builds. The 
 
 One more caution has no flag. All photo scans before the rule ran at 69% caution.
 
-**Barcodes, 2026-09-16 to 2026-09-24 14:35 (decision 004's read):** `gf_label_present = true` gave 10 `safe` and 1 `caution`; `false` gave 10 `caution`, 8 `safe`, 2 `unsafe`.
+**Barcodes, 2026-09-16 to 2026-09-24 14:35 (decision 004's read), only records with ingredient data (`had_ingredient_data = true`):** `gf_label_present = true` gave 10 `safe` and 1 `caution`; `false` gave 10 `caution`, 8 `safe`, 2 `unsafe`. The 2026-09-23 baseline shows 12 cautions for `false` because it also counted 5 records with no ingredient data; with data it was 7, and 3 more came in after it.
 
 - **As expected:** labeled products fell well below the old 69%, and unlabeled ones stayed about where they were.
 - **The 5 labeled cautions came from 2 people,** and their reasons can't be read, because `caution_reason` didn't exist yet.
