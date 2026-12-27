@@ -232,7 +232,12 @@ the `no_end` share climbs.
 
 ## Revisit
 
-The `list_gate` read around 2026-10-06 (ROADMAP). Split it three ways:
+**Read 2026-12-27.** From 2026-09-23 19:11 UTC to 2026-10-07 the gate fired on 11 of 57 label photos (19%): 6 `no_heading`, 5 `no_end`.
+- By language: all 6 `no_heading` were English or had no detected language, so no other language's heading stands out.
+- By length: 3 of the 6 had 600+ characters, which points to missed headings rather than cuts.
+- Over the longer windows it holds back about 45% of the photos Claude calls `safe` (table in `plans/verdict-calibration-2026-09-23.md`). That is the "large share" this read was watching for, and issue #58 is the investigation.
+
+The read was planned around 2026-10-06, split three ways:
 - By `detected_language`: a language with many `no_heading` results points to
   a heading the pattern misses.
 - By `ocr_chars`: a `no_heading` on a read of 600+ characters is more likely a

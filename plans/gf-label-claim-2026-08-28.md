@@ -1,6 +1,8 @@
 # Honor the gluten-free label claim — a regulated claim beats ambiguous-ingredient heuristics
 
-**Status 2026-08-28: SHIPPED — steps 1–8 done, PR #23 merged to main (`3a4e418`), Vercel deployed. Step 9 (read the effect, ~2026-09-25) is open; close with a CLOSED header after it.**
+> **CLOSED 2026-12-27.** Step 9 is read (end of this file). Photos carrying a gluten-free claim came back `caution` 5 of 14 times, against 78 of 107 without one, and labeled barcodes 1 of 11. The rule works; T1 and T3 stay as they are. The sample is small.
+
+**Status 2026-08-28: SHIPPED — steps 1–8 done, PR #23 merged to main (`3a4e418`), Vercel deployed.**
 Executed in `.claude/sessions/2026-08-28-add-gf-label-claim-rule.md`; decision record
 `.claude/decisions/003-honor-gf-label-claim.md`. Two deviations from the text below, both
 in the conservative direction and flagged in the PR: (1) case 9 ("not gluten-free") asserts
@@ -272,3 +274,22 @@ Relaxing the ambiguous-ingredient list itself when *no* claim is present (a much
 semantic change with real downside — revisit only with data from step 9); the barcode
 path (T5); menu mode (a GF claim on a menu item is already a per-item judgement); any
 client change.
+
+## Step 9 read (run 2026-12-27)
+
+All windows are UTC, and leave out Cupertino (App Review) and `-rc` builds. The window ends at PR #32's deploy, because decision 006 changed the caution rule from then. `list_gate` was null on every scan in it.
+
+**Photo labels, 2026-08-28 to 2026-09-24 14:35:**
+
+| `gf_claim_present` | caution | safe | unsafe | caution share |
+|---|---|---|---|---|
+| true | 5 | 7 | 2 | 36% (5 of 14) |
+| false | 78 | 17 | 12 | 73% (78 of 107) |
+
+One more caution has no flag. All photo scans before the rule ran at 69% caution.
+
+**Barcodes, 2026-09-16 to 2026-09-24 14:35 (decision 004's read):** `gf_label_present = true` gave 10 `safe` and 1 `caution`; `false` gave 10 `caution`, 8 `safe`, 2 `unsafe`.
+
+- **As expected:** labeled products fell well below the old 69%, and unlabeled ones stayed about where they were.
+- **The 5 labeled cautions came from 2 people,** and their reasons can't be read, because `caution_reason` didn't exist yet.
+- **After decision 006** (to 2026-10-22): all 37 labeled barcodes came back `safe`. Claude called all 8 labeled photos `safe` too; the ingredient-list gate then held back 4 of them. So T1 and T3 have nothing to answer for, and what's left is the gate (issue #58).

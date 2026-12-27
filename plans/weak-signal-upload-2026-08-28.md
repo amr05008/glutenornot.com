@@ -1,5 +1,7 @@
 # Weak-signal OCR upload — shrink the payload, tell the truth while uploading, make cancels visible
 
+> **CLOSED 2026-12-27.** The D2 read is at the end of this file. Photos upload about 30% smaller, photo reading didn't get worse, and no photo scan has timed out since 1.4.3. T2 (multipart), T7 and T8 stay at their defaults.
+
 **Status 2026-08-28 (night): Phases A, B and C done on branch `weak-signal-upload-2026-08-28`
 (`b770a7f` api telemetry; `c0e1a2e` client progress/copy/cancel beacon; then the /grill
 fixes + Phase B in one commit — per-phase slow clock, screen-owned `cancelled` /
@@ -11,7 +13,7 @@ clean, merged with `main` through the sibling's PR #23. **Shipped:** PR #24 merg
 `app_version 1.4.3`, `image_kb` 339/347 (vs 408 p50 at 0.7), `total_ms` 3.4–4.2 s. NOT
 exercised on device: the `cancelled`/`interrupted` beacons and the 3G copy (C4's two
 device-only questions remain open — watch them in the first post-release review).
-Remaining: **D2 read ~2026-09-11**, then close this plan. T2 (multipart) is a separate PR.**
+T2 (multipart) is a separate PR.**
 Sibling plan: `plans/gf-label-claim-2026-08-28.md` (server-only, different agent session — see "Coordination" below).
 
 ## Why (the incident, in numbers)
@@ -272,3 +274,24 @@ this plan with a CLOSED header in the style of the capture-assist plan.
 Auto-retry with backoff (ROADMAP #104); idempotency/result cache for "server completed but
 client timed out" (ROADMAP #108); model swap (decision 002); web client changes (T6);
 barcode path (already small-payload, 30 s timeout, per-source 5 s upstream timeouts).
+
+## D2 read (run 2026-12-27)
+
+All windows are UTC, and leave out Cupertino (App Review) and `-rc` builds. Photo scans by `app_version`, from each version's first scan. A few TestFlight scans under the final 1.4.3 number are included.
+
+| Version | Scans | `image_kb` p50 | `total_ms` p50 | `ocr_failed` | Cancelled (photo) |
+|---|---|---|---|---|---|
+| 1.4.2 | 24 | 418 | 3.9 s | 0 | not recorded |
+| 1.4.3 | 32 | 256 | 4.2 s | 5 | 0 |
+| 1.5.0 | 225 | 292 | 3.7 s | 19 | 8 |
+| 1.5.1 | 233 | 291 | 3.3 s | 9 | 7 |
+| 1.5.2 | 372 | 274 | 2.2 s | 2 | 6 |
+
+- **Payload: met.** The p50 fell from 408–418 KB to 256–292 KB, better than the ~340 KB the TestFlight scans suggested.
+- **The JPEG 0.6 guard: passed.** `ocr_failed` from 1.4.3 on is 35 of 897 attempts (3.9%), against the 7.4% clean rate. 1.4.3 alone was 5 of 37, from 3 people; it hasn't recurred.
+- **Cancels are visible now:** 21 on photos, with waits from 0.2 to 28 s (median 8.1 s). `interrupted` arrives too, without `elapsed_ms`, as designed. Both beacons are now proven from real installs.
+- **No photo timeouts, and one photo `network` failure** (17.5 s).
+- **T2 stays base64:** its condition was uploads still not landing inside 30 s, and nothing here shows that.
+- **T7 stays 30 s:** 4 of the 21 cancels came between 20 and 28 s, too few to act on.
+- **T8 stays 60 s:** there are no photo timeouts to extend.
+- **`total_ms` is the server leg only.** 1.5.2's drop is mostly Opus 5.5 in fast mode (decision 010), not this plan, and decision 010 has replaced decision 002's latency question. The upload time of a successful scan is still not measured.

@@ -76,3 +76,18 @@ The same production request (`analyzeWithClaude`, the cached prompts) went to th
 - `claude_speed` records the speed, not why. On `claude_via = anthropic` scans while fast is configured, a `standard` points at a refused fast request. Confirm it with the `Claude fast mode refused` log line; the kill switch and OpenRouter answers also report `standard`.
 - Spend in the Console after a week, against the raised cap.
 - **The fallback at the new pin.** So far it's proven only by one-word pings answered on Bedrock (and the fallback monitor), not by a real cached scan payload. If Aaron approves, re-prove it end to end with `api/ENGINES.md`'s runbook ("Proving the fallback in production"): disable the prod key briefly, run a smoke-tagged scan on each path, look for `claude_via = openrouter`, then re-enable the key (PR #56 review, Sol ❓).
+
+## Speed read (run 2026-12-27)
+
+Opus 5.5 from 2026-12-06 17:42 UTC to 2026-12-27, against Opus 4.8 over the 30 days before the deploy. Cupertino, `-rc` builds and the four test scans of 2026-12-06 ~17:39 UTC are left out.
+
+| `claude_ms` | Opus 4.8: n, p50 / p90 | Opus 5.5, fast: n, p50 / p90 |
+|---|---|---|
+| Photo | 268, 2.72 / 3.53 s | 280, **1.09 / 2.22 s** |
+| Barcode (Claude-served) | 115, 2.61 / 3.18 s | 117, **0.98 / 1.58 s** |
+
+- **It matches the probe** (1.18 s photo, 0.95 s barcode).
+- **Every direct answer ran in fast mode.** No scan shows a refused fast request.
+- **The fallback answered real scans at the new pin.** On 2026-12-18, between 18:59 and 21:52 UTC, 2 barcode scans and 1 photo came back through `openrouter` at standard speed (2.7, 3.0 and 6.1 s), with direct answers before and after. That covers both paths with full scan payloads, so the runbook re-proof above is no longer needed. Why the direct route failed isn't in PostHog.
+- **Spend: still open.** It's only in the Anthropic Console.
+- **Side effect on verdicts:** 5.5 calls more photos `incomplete` itself; see the day-28 read in `plans/verdict-calibration-2026-09-23.md`.
