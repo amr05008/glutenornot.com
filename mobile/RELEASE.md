@@ -75,7 +75,7 @@ then fills the reticle from a distance the wide lens can focus at.
 
 **Build 3 went to App Review 2026-10-24 ~07:01 ET (11:01 UTC)** from `main` at
 `e92def9`, submission `2e8fc8d5-49ec-4e16-b443-ecffa80cdcb3`, with a reply in
-the rejection thread. Session log: `.claude/sessions/2026-10-24-fix-ios27-launch-crash.md`.
+the rejection thread.
 
 App Review (iPhone 17 Pro Max + iPad Air 11-inch (M3), iOS/iPadOS 27.0) rejected
 build 2 under **2.1(a)**: it crashed on launch. It was the first archive on
@@ -140,9 +140,7 @@ passed. **Lesson for every future pre-permission screen: never put the verb of
 the permission on the button.** Build 3's Settings-return path was never run on
 TestFlight: a Sentry event with `context: camera_permission_refresh` or
 `camera_settings` points there first. Its runbook lesson: `ios/sentry.properties`
-is appended to, never overwritten (step 0). History in
-`.claude/sessions/2026-09-05-add-barcode-recovery.md` and
-`2026-09-06-fix-app-review-camera-button.md`.
+is appended to, never overwritten (step 0).
 
 Previous: v1.4.3 (2026-08-28, build 1) — weak-signal upload. Submitted to App Store review on 2026-08-28 (**build 1**), the day it was scoped
 — `plans/weak-signal-upload-2026-08-28.md`, from a field incident on 2-bar LTE.

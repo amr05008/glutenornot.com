@@ -57,3 +57,6 @@ GlutenOrNot - V2 Designs/
 # (plans/weak-signal-upload-2026-08-28.md B1) — ~10 MB of HEICs, local only.
 # The results table lives in the plan; the photos never ship.
 test-cases/
+# Session logs are retired; decisions live in docs/decisions/
+.claude/sessions/
+.claude/decisions/
