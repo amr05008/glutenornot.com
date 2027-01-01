@@ -35,6 +35,7 @@ import fixtures from '../fixtures/claude-responses.json';
 import { GF_CLAIM_CASES } from './evals/gf-claim-cases.js';
 import { CALIBRATION_CASES } from './evals/calibration-cases.js';
 import realLabelOcr from '../fixtures/real-label-ocr.json';
+import realFrenchLabelOcr from '../fixtures/real-french-label-ocr.json';
 
 describe('parseClaudeResponse', () => {
   it('extracts correctly structured response from valid JSON', () => {
@@ -478,6 +479,22 @@ describe('checkIngredientList', () => {
       expect(checkIngredientList(text)).toBe(expected);
     },
   );
+
+  // Issue #58: French and bilingual Canadian packs. These pin what the gate does
+  // today. A whole label it holds back is a miss to fix: change its `expect` to
+  // null with the fix. A cut one must never pass.
+  it.each(realFrenchLabelOcr.cases.map((c) => [c.id, c.capture, c.expect, c.text]))(
+    'real French or Canadian read %s (%s) → %s',
+    (_id, _capture, expected, text) => {
+      expect(checkIngredientList(text)).toBe(expected);
+    },
+  );
+
+  it('never passes a French or Canadian read whose photo cuts the list', () => {
+    const cut = realFrenchLabelOcr.cases.filter((c) => !c.complete);
+    expect(cut).toHaveLength(2);
+    for (const c of cut) expect(checkIngredientList(c.text), c.id).not.toBeNull();
+  });
 
   // PR #31 Opus re-grill 2 (red C): a heading after a full stop mid-line must
   // not swallow the previous list's closing full stop — one-paragraph bilingual

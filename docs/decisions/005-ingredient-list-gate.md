@@ -244,4 +244,32 @@ The read was planned around 2026-10-06, split three ways:
   missed heading than a cut.
 - By `no_heading` versus `no_end`.
 
+**French and Canadian packs, 2027-01-01 (issue #58).** Open Food Facts publishes
+shoppers' pack photos with a Google Vision read of each. A sample of packs by
+barcode range, kept where a read has an ingredients word, at least four commas
+and three French food words:
+
+| | Canada | France |
+|---|---|---|
+| Packs | 484 | 118 |
+| A photo with `no_heading` | 36 | 17 |
+| …of those, a heading with no colon read | 17 | 4 |
+| A photo with `no_end` | 140 | 23 |
+
+- **Headings without a colon.** Some Canadian packs print "**Ingredients** Pork,
+  Salt," in bold with no colon, so no photo of them can pass. Elsewhere the
+  colon is printed and Vision drops it.
+- **Bilingual packs need two full stops.** The gate wants an end after every
+  heading. Of 130 Canadian `no_end` photos with two headings, 93 had one list
+  whose end was read. On the photos checked, the full stop was printed and
+  Vision lost it, usually at the very end of the read.
+- These are counts of what the gate does, not error rates: some of these photos
+  do cut the list. The sample comes in runs of neighbouring barcodes, so a few
+  brands weigh a lot. Vision read full-size photos, on the upload date.
+- 27 reads are pinned in `web/tests/fixtures/real-french-label-ocr.json`, each
+  checked against its photo. 16 of the 25 whole lists are held back today. Two
+  are traps for a looser pattern: "milk / ingredients, citric acid" wrapping
+  inside a list, and a footnote that starts "Ingrédients issus de".
+- No gate change yet. More packs: `scripts/collect-label-ocr.mjs`.
+
 Reproduce anything suspicious with tester photos, never by logging text.
