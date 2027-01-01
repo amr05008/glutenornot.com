@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
-import { Alert, Linking, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Alert, Linking, StyleSheet } from 'react-native';
 
 // --- Mocks ---
 
@@ -930,7 +930,7 @@ describe('CameraScreen error flow', () => {
 describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
   // A barcode that comes up empty — 404 not_found, or a 200 the server marked
   // result_reason: missing_context — used to be a toast or an amber verdict.
-  // Both are now a persistent neutral state that leads to a photo-only camera.
+  // Both now go straight to a photo-only camera with a neutral notice over it.
   const BARCODE = '7311041088219';
   const SENTINEL_NAME = 'SENTINEL Ostrahagen Crispbread';
   const MISSING_CONTEXT = {
@@ -975,29 +975,30 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
   }
 
   describe('entering recovery', () => {
-    it('a 404 not_found lands on the persistent "Product not found" state — no toast, no result, no history', async () => {
+    it('a 404 not_found opens the photo camera under a persistent "Product not found" notice — no toast, no result, no history', async () => {
       mockLookupBarcode.mockRejectedValueOnce(new APIError('Product not found', 'not_found'));
       const { getByTestId, getByText, queryByText, getByLabelText } = render(<CameraScreen />);
 
       await scan(getByTestId);
 
       expect(getByText('Product not found')).toBeTruthy();
-      expect(getByLabelText('Scan ingredient label')).toBeTruthy();
+      // Straight to the photo camera: no screen or tap in between
+      expect(getByText('PHOTO ONLY')).toBeTruthy();
+      expect(getByLabelText('Capture photo of the ingredient label')).toBeTruthy();
       expect(getByLabelText('Scan another product')).toBeTruthy();
       expect(mockPush).not.toHaveBeenCalled();
       expect(addRecentScan).not.toHaveBeenCalled();
       expect(incrementLifetimeScanCount).not.toHaveBeenCalled();
     });
 
-    it('a marked missing_context 200 lands on "Not enough information" with the product identity, and is not saved or counted', async () => {
+    it('a marked missing_context 200 lands on "No ingredients on file" with the product identity, and is not saved or counted', async () => {
       mockLookupBarcode.mockResolvedValueOnce(MISSING_CONTEXT as any);
       const { getByTestId, getByText, queryByText } = render(<CameraScreen />);
 
       await scan(getByTestId);
 
-      expect(getByText('Not enough information')).toBeTruthy();
+      expect(getByText('No ingredients on file')).toBeTruthy();
       expect(getByText(SENTINEL_NAME)).toBeTruthy();
-      expect(getByText('BARCODE · 7 311041 088219')).toBeTruthy();
       // Missing information is not a verdict
       expect(queryByText('Caution')).toBeNull();
       expect(mockPush).not.toHaveBeenCalled();
@@ -1005,11 +1006,11 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       expect(incrementLifetimeScanCount).not.toHaveBeenCalled();
     });
 
-    it('a missing_context response without a product name still shows the state, just without the name line', async () => {
+    it('a missing_context response without a product name still shows the notice, just without the name line', async () => {
       mockLookupBarcode.mockResolvedValueOnce({ ...MISSING_CONTEXT, product_name: null } as any);
       const { getByTestId, getByText, queryByText } = render(<CameraScreen />);
       await scan(getByTestId);
-      expect(getByText('Not enough information')).toBeTruthy();
+      expect(getByText('No ingredients on file')).toBeTruthy();
       expect(queryByText(SENTINEL_NAME)).toBeNull();
     });
 
@@ -1021,7 +1022,7 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
 
       expect(mockPush).toHaveBeenCalledTimes(1);
       expect(addRecentScan).toHaveBeenCalledWith(UNMARKED_CAUTION);
-      expect(queryByText('Not enough information')).toBeNull();
+      expect(queryByText('No ingredients on file')).toBeNull();
       expect(queryByText('Product not found')).toBeNull();
       expect(mockSendRecoveryEvent).not.toHaveBeenCalled();
       // No recovery metadata rides along on a normal result
@@ -1039,6 +1040,18 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       expect(recoveryEvents('shown')[0]).toEqual(['flow-1', 'missing_context', 'shown']);
       expect(JSON.stringify(mockSendRecoveryEvent.mock.calls)).not.toContain('SENTINEL');
       expect(JSON.stringify(mockSendRecoveryEvent.mock.calls)).not.toContain(BARCODE);
+    });
+
+    it('tells VoiceOver once per flow why the camera is back', async () => {
+      const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+      mockLookupBarcode.mockRejectedValueOnce(new APIError('Product not found', 'not_found'));
+      const { getByTestId } = render(<CameraScreen />);
+      await scan(getByTestId);
+      await act(async () => { focusControl.blur(); });
+      await act(async () => { focusControl.focus(); });
+      expect(announce).toHaveBeenCalledTimes(1);
+      expect(announce.mock.calls[0][0]).toContain('Product not found');
+      announce.mockRestore();
     });
 
     it('a queued barcode callback arriving after recovery began does nothing', async () => {
@@ -1065,13 +1078,10 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       else mockLookupBarcode.mockResolvedValueOnce(MISSING_CONTEXT as any);
       const utils = render(<CameraScreen />);
       await scan(utils.getByTestId);
-      await act(async () => {
-        fireEvent.press(utils.getByLabelText('Scan ingredient label'));
-      });
       return utils;
     }
 
-    it('"Scan ingredient label" opens the camera with barcode detection off and the approved copy', async () => {
+    it('a dead end opens the camera with barcode detection off and the approved copy', async () => {
       const { getByText, getByTestId, getByLabelText, queryByText } = await enterCapture();
 
       expect(getByText('PHOTO ONLY')).toBeTruthy();
@@ -1131,7 +1141,7 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
 
       expect(queryByText('PHOTO ONLY')).toBeNull();
-      expect(queryByText('Not enough information')).toBeNull();
+      expect(queryByText('No ingredients on file')).toBeNull();
       expect(getByText('Point at a label, menu, or barcode')).toBeTruthy();
       await act(async () => {
         jest.advanceTimersByTime(2000);
@@ -1231,7 +1241,7 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       expect(recoveryEvents('exited')).toHaveLength(0);
     });
 
-    it('Cancel during analysis returns to photo-only capture, not the prompt and not normal scanning', async () => {
+    it('Cancel during analysis returns to photo-only capture, not normal scanning', async () => {
       mockAnalyzeImage.mockReturnValueOnce(new Promise(() => {}) as any);
       const { getByLabelText, getByText, queryByText } = await enterCapture();
       await act(async () => {
@@ -1243,7 +1253,7 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
         fireEvent.press(getByText('Cancel'));
       });
       expect(getByText('PHOTO ONLY')).toBeTruthy();
-      expect(queryByText('Product not found')).toBeNull();
+      expect(getByText('Product not found')).toBeTruthy(); // still says why
       expect(sendFailureBeacon).toHaveBeenCalledWith('ocr', 'cancelled', expect.any(Number));
       expect(recoveryEvents('exited')).toHaveLength(0);
     });
@@ -1269,12 +1279,10 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
 
     it('with camera permission denied, the library route still works inside recovery', async () => {
       mockLookupBarcode.mockRejectedValueOnce(new APIError('Product not found', 'not_found'));
-      const { getByTestId, getByLabelText, getByText } = render(<CameraScreen />);
+      const { getByTestId, getByLabelText, getByText, rerender } = render(<CameraScreen />);
       await scan(getByTestId);
       permissionControl.granted = false;
-      await act(async () => {
-        fireEvent.press(getByLabelText('Scan ingredient label'));
-      });
+      rerender(<CameraScreen />);
       expect(getByText('Camera access')).toBeTruthy();
 
       mockLaunchLibrary.mockResolvedValueOnce({ canceled: false, assets: [{ uri: 'file://picked.jpg' }] } as any);
@@ -1289,7 +1297,7 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
   });
 
   describe('exiting recovery', () => {
-    it('"Scan another product" from the prompt beacons exited and returns to normal scanning', async () => {
+    it('"Scan another product" beacons exited and returns to normal scanning', async () => {
       mockLookupBarcode.mockRejectedValueOnce(new APIError('Product not found', 'not_found'));
       const { getByTestId, getByLabelText, getByText, queryByText } = render(<CameraScreen />);
       await scan(getByTestId);
@@ -1307,9 +1315,6 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       mockLookupBarcode.mockResolvedValueOnce(MISSING_CONTEXT as any);
       const { getByTestId, getByLabelText, getByText, queryByText } = render(<CameraScreen />);
       await scan(getByTestId);
-      await act(async () => {
-        fireEvent.press(getByLabelText('Scan ingredient label'));
-      });
       expect(getByText('PHOTO ONLY')).toBeTruthy();
 
       await act(async () => {
@@ -1366,9 +1371,6 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       const { getByTestId, getByLabelText, queryByText } = render(<CameraScreen />);
       await scan(getByTestId);
       await act(async () => {
-        fireEvent.press(getByLabelText('Scan ingredient label'));
-      });
-      await act(async () => {
         fireEvent.press(getByLabelText('Capture photo of the ingredient label'));
       });
       await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
@@ -1379,7 +1381,7 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       // Same code: no lookup (which would also be a server scan event), no prompt
       await scan(getByTestId);
       expect(mockLookupBarcode).toHaveBeenCalledTimes(1);
-      expect(queryByText('Not enough information')).toBeNull();
+      expect(queryByText('No ingredients on file')).toBeNull();
       expect(recoveryEvents('shown')).toHaveLength(1);
 
       // A different product scans normally
@@ -1411,9 +1413,6 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       mockLookupBarcode.mockRejectedValueOnce(new APIError('Product not found', 'not_found'));
       const { getByTestId, getByLabelText, queryByText } = render(<CameraScreen />);
       await scan(getByTestId);
-      await act(async () => {
-        fireEvent.press(getByLabelText('Scan ingredient label'));
-      });
       await act(async () => {
         fireEvent.press(getByLabelText('View recent scans'));
       });
@@ -1553,7 +1552,6 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       mockTakePictureAsync.mockReturnValueOnce(new Promise(() => {}));
       const { getByTestId, getByLabelText } = render(<CameraScreen />);
       await scan(getByTestId);
-      await act(async () => { fireEvent.press(getByLabelText('Scan ingredient label')); });
       await act(async () => {
         const shutter = getByLabelText('Capture photo of the ingredient label');
         fireEvent.press(shutter);
@@ -1570,7 +1568,6 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       mockLaunchLibrary.mockResolvedValue({ canceled: false, assets: [{ uri: 'file://photo.jpg' }] } as any);
       const { getByTestId, getByLabelText, getByText, queryByText } = render(<CameraScreen />);
       await scan(getByTestId);
-      await act(async () => { fireEvent.press(getByLabelText('Scan ingredient label')); });
       await act(async () => { fireEvent.press(getByLabelText('Upload photo from library')); });
       const oldProgress = mockAnalyzeImage.mock.calls[0][2]!;
       await act(async () => { fireEvent.press(getByLabelText('Cancel scan')); });
@@ -1586,18 +1583,21 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       expect(getByText('PHOTO ONLY')).toBeTruthy();
     });
 
-    it('does not pre-apply the torch after waiting on the recovery prompt', async () => {
-      mockLookupBarcode.mockResolvedValueOnce(MISSING_CONTEXT);
-      const { getByTestId, getByLabelText } = render(<CameraScreen />);
+    it('does not pre-apply the torch when a dead end remounts the camera', async () => {
+      // Held open so the spinner really replaces the camera, as in real use
+      let resolveLookup!: (r: typeof MISSING_CONTEXT) => void;
+      mockLookupBarcode.mockReturnValueOnce(new Promise((resolve) => { resolveLookup = resolve; }));
+      const { getByTestId, queryByTestId, getByLabelText } = render(<CameraScreen />);
       await act(async () => {
         jest.advanceTimersByTime(1000);
         fireEvent.press(getByLabelText('Turn on flashlight'));
       });
-      await scan(getByTestId);
-      await act(async () => { jest.advanceTimersByTime(2000); });
-      await act(async () => { jest.advanceTimersByTime(750); });
       cameraReadyControl.auto = false;
-      await act(async () => { fireEvent.press(getByLabelText('Scan ingredient label')); });
+      await act(async () => {
+        getByTestId('camera-view').props.onBarcodeScanned({ data: BARCODE, type: 'ean13' });
+      });
+      expect(queryByTestId('camera-view')).toBeNull();
+      await act(async () => { resolveLookup(MISSING_CONTEXT); });
       expect(getByTestId('camera-view').props.enableTorch).toBe(false);
       await act(async () => { cameraReadyControl.fire(); });
       await act(async () => { jest.advanceTimersByTime(750); });
@@ -1638,7 +1638,6 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       mockLaunchLibrary.mockResolvedValue({ canceled: false, assets: [{ uri: 'file://photo.jpg' }] } as any);
       const { getByTestId, getByLabelText, getByText } = render(<CameraScreen />);
       await scan(getByTestId);
-      await act(async () => { fireEvent.press(getByLabelText('Scan ingredient label')); });
       await act(async () => { fireEvent.press(getByLabelText('Upload photo from library')); });
       await act(async () => { fireEvent.press(getByLabelText('Cancel scan')); });
       await act(async () => { fireEvent.press(getByLabelText('Upload photo from library')); });
@@ -1658,7 +1657,6 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       mockAnalyzeImage.mockResolvedValueOnce(LABEL_RESULT as any);
       const { getByTestId, getByLabelText } = render(<CameraScreen />);
       await scan(getByTestId);
-      await act(async () => { fireEvent.press(getByLabelText('Scan ingredient label')); });
       await act(async () => { fireEvent.press(getByLabelText('Capture photo of the ingredient label')); });
       await act(async () => {
         fireEvent.press(getByLabelText('View recent scans'));
@@ -1687,7 +1685,7 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       await act(async () => {
         resolveLookup(MISSING_CONTEXT);
       });
-      expect(queryByText('Not enough information')).toBeNull();
+      expect(queryByText('No ingredients on file')).toBeNull();
       expect(mockPush).not.toHaveBeenCalled();
       expect(mockSendRecoveryEvent).not.toHaveBeenCalled();
     });
@@ -2002,7 +2000,6 @@ describe('retake state (plans/retake-state-2026-10-11.md)', () => {
       mockLookupBarcode.mockRejectedValueOnce(new APIError('Product not found', 'not_found'));
       const utils = render(<CameraScreen />);
       await scan(utils);
-      await act(async () => { fireEvent.press(utils.getByLabelText('Scan ingredient label')); });
       expect(utils.getByText('PHOTO ONLY')).toBeTruthy();
       return utils;
     }
@@ -2297,7 +2294,6 @@ describe('retake state (plans/retake-state-2026-10-11.md)', () => {
       mockLookupBarcode.mockRejectedValueOnce(new APIError('Product not found', 'not_found'));
       const utils = render(<CameraScreen />);
       await scan(utils);
-      await act(async () => { fireEvent.press(utils.getByLabelText('Scan ingredient label')); });
       expect(utils.getByText('PHOTO ONLY')).toBeTruthy();
       return utils;
     }

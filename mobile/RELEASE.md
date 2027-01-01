@@ -202,7 +202,16 @@ Context still worth knowing:
 
 ## ⏳ Pending on main (not yet shipped)
 
-Nothing: `main` matches 1.5.2 (`86e63c7`, live since 2026-11-23). Candidates for the next build
+Live is 1.5.2 (`86e63c7`, since 2026-11-23). On `main` since then:
+
+- **A barcode dead end opens the photo camera directly**, with a notice over it
+  ("Product not found" / "No ingredients on file"), instead of a full-screen
+  prompt. Smoke on device: scan an unknown barcode and one with no ingredients;
+  the notice shows, the torch and close-focus zoom come on after the camera
+  returns, the shutter stays reachable at the largest text size, and VoiceOver
+  reads the notice.
+
+Candidates for the next build
 (barcode-recovery enrichment, weak-signal multipart upload, auto-retry) are in
 `ROADMAP.md`.
 

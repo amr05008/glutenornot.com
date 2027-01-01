@@ -311,7 +311,7 @@ every one of those records too.
 empty — HTTP 404 `not_found`, or HTTP 200 carrying `result_reason:
 "missing_context"` (the additive marker `api/barcode.js` sets only on the
 no-ingredient-data branch) — the iOS client shows a neutral recovery state
-that offers photographing the label, and beacons the stages of that flow via
+that leads to photographing the label, and beacons the stages of that flow via
 `POST /api/recovery`. Its own event so it can never inflate `scan` or
 `scan_failed`; those keep their existing semantics (a no-context 200 is still
 a `scan` with `had_ingredient_data=false`, a 404 is still `scan_failed`
@@ -326,7 +326,7 @@ a `scan` with `had_ingredient_data=false`, a 404 is still `scan_failed`
 - `reason` — `not_found` | `missing_context`.
 - `stage` — `shown` (the state actually rendered, once per flow) |
   `photo_started` (the user committed a photo to analysis — a shutter press or
-  a library pick, *not* merely tapping "Scan ingredient label") |
+  a library pick, *not* merely opening the photo camera) |
   `result_displayed` (a validated fresh result screen is on screen, once per
   flow) | `exited` (explicit close / "Scan another product" / opening Recents
   before completion). Picker cancel, offline, couldn't-read and Cancel are
@@ -351,6 +351,19 @@ that started a photo, split by `reason` and `app_version`; also shown →
 photo_started and shown → displayed-label conversion. Report the
 low-confidence share and menu outcomes separately — a displayed result is not
 proof the evidence was complete.
+
+**Read done 2027-01-01** (public release to 2027-01-01 ~18:00 UTC, App Review
+and `-rc` builds excluded): 210 of 225 started flows showed a label result (93%,
+target ≥ 50%), no menus, 64 of the 210 at low confidence. The loss is before the
+photo: 225 of 358 shown flows started one (63%). In the last 30 days 61 of 166
+flows never did; in 31 of those the person scanned nothing else for 10 minutes,
+and in 14 their next scan was an ordinary photo outside the flow. So after 1.5.2
+the full-screen prompt is gone and a dead end opens the photo camera directly.
+
+**What `shown` means by version:** up to 1.5.2, the full-screen prompt; after
+it, the photo camera with its notice. Compare shown → photo_started across that
+line by `app_version` (baseline 63%), and expect some of the gain to be those
+ordinary photos moving into the flow: check shown → label result too (59%).
 
 **`review_prompt`** — the App Store review ask
 (`plans/review-prompt-visibility-2026-09-15.md`). The native rating sheet
