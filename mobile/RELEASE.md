@@ -6,6 +6,60 @@ Step-by-step to build and ship a new iOS version. Mirrors the proven
 
 ---
 
+## ⏳ v1.5.3 build 2 SUBMITTED 2027-01-02 ~04:38 UTC (2027-01-01 ~11:38 pm ET, when Aaron reported it), in review
+
+**What's in it:**
+- **A barcode dead end opens the photo camera directly** (PR #64), with a notice
+  over it ("Product not found" / "No ingredients on file") instead of a
+  full-screen prompt. From the 2027-01-01 read: only 63% of dead ends started a
+  photo from the prompt.
+- **Return visits** (PR #67, `plans/return-visits-2026-12-23.md`): the app sends
+  a random token replaced every Monday (UTC) and its first-scan week with each
+  scan request. The server half and privacy policy went live first (PR #66,
+  2027-01-02 02:10 UTC).
+
+- **Source:** `main` at `c9c4f16`, tagged `v1.5.3`. Version bump: PR #68.
+- **First release built on the Mac mini** (Xcode 27.3, command-line archive; see
+  Troubleshooting for what the new machine needed).
+- **Smoke:** TestFlight build 1, `app_version 1.5.3-rc.smoke`, on Aaron's phone
+  2027-01-02 03:04–03:43 UTC. Every event (photo, barcode, a `not_found`
+  failure) carried `first_week = before` and one `week_id`. Aaron confirmed the
+  dead-end screen. Exclude that version from reads; it also includes three test
+  scans sent from the mini that night (one photo at 03:37, two barcodes at
+  04:19 UTC).
+- **Not run:** the iOS 27 simulator launch on the build-2 archive (step 2). The
+  smoke build from the same source launched on an iOS 27.3 simulator (still
+  running after 12 s, no life-cycle trap). Whether build 2 was opened from
+  TestFlight before submission isn't recorded.
+- **"What's New" as submitted:** "When a barcode isn't in our databases,
+  GlutenOrNot now opens the camera right away so you can photograph the
+  ingredient label, with a short note saying why. One less tap in the aisle."
+  It does not mention return visits: Aaron's call on 2027-01-01, reversing the
+  plan's D7. The privacy policy carries the disclosure.
+- **App Store privacy label:** unchanged (Aaron, 2026-12-23).
+
+**Post-release checks that matter for this one:**
+1. Once public, record `currentVersionReleaseDate` from
+   `https://itunes.apple.com/lookup?bundleId=com.glutenornot.scanner`. Every
+   return-visit read counts from it.
+2. A production scan from an updated install reports `app_version 1.5.3` with
+   `week_id` and `first_week`.
+3. Fix the two return-visit reads in `api/ANALYTICS.md` before first use (the
+   PR #66 review: a Sunday scan can carry next Monday's cohort; returns can
+   exceed starts; the unguarded divisor).
+4. The dead-end funnel: `photo_started` over `shown` in `barcode_recovery`,
+   against the 63% before.
+5. Sentry `glutenornot-mobile` for anything from `services/cohort.ts` (it should
+   never throw: storage failures omit the headers).
+6. The App Store live-check routine (step 8) was NOT re-armed for 1.5.3.
+
+**Runbook lessons (1.5.3):**
+- **Two archives of one version sit side by side in the Organizer**, "1.5.3 (1)"
+  (the rc smoke) and "1.5.3 (2)". Upload by build number.
+- **Restoring the version after an rc build:** `git checkout mobile/app.json`,
+  then a fresh prebuild and every step-4 patch again, with build number 2 (4c).
+- **A new Mac:** see "Mac mini, first build" under Troubleshooting.
+
 ## ✅ v1.5.2 build 2 LIVE since 2026-11-23 16:24:37 UTC (submitted 2026-11-22 ~9:16 pm ET, 2026-11-23 ~02:16 UTC)
 
 **Live:** the App Store released build 2 on 2026-11-23 at 16:24:37 UTC. That's its `currentVersionReleaseDate`, read 2026-12-06. **The post-release watch is done (2026-12-06): Sentry is clean, barcode scans per session didn't rise, and the zoom needs no tuning.** Results are below.
@@ -202,28 +256,7 @@ Context still worth knowing:
 
 ## ⏳ Pending on main (not yet shipped)
 
-Live is 1.5.2 (`86e63c7`, since 2026-11-23). On `main` since then:
-
-- **A barcode dead end opens the photo camera directly**, with a notice over it
-  ("Product not found" / "No ingredients on file"), instead of a full-screen
-  prompt. Smoke on device: scan an unknown barcode and one with no ingredients;
-  the notice shows, the torch and close-focus zoom come on after the camera
-  returns, the shutter stays reachable at the largest text size, and VoiceOver
-  reads the notice.
-
-- **1.5.3, return visits** (`plans/return-visits-2026-12-23.md`). The app sends a
-  weekly random token and its first-scan week with each scan request
-  (`services/cohort.ts`). The server half and the privacy policy have been live
-  since PR #66 (merged as `df745ca`, 2027-01-02 02:10 UTC).
-
-For the 1.5.3 release:
-- The App Store privacy label stays unchanged (Aaron, 2026-12-23).
-- Release notes say plainly that this version counts return visits anonymously
-  and that the privacy policy is updated.
-- Smoke check: a scan from the `-rc.smoke` build shows `week_id` and `first_week`
-  on its `scan` event. Check that event directly: the two reads in
-  `api/ANALYTICS.md` ("Return visits") exclude `-rc` builds, have never been
-  run, and need the fixes from the PR #66 review before first use.
+Nothing: `main` matches 1.5.3 build 2 (`c9c4f16`, submitted 2027-01-02) for everything under `mobile/`. Live is still 1.5.2 until 1.5.3 clears review.
 
 Other candidates for a later build (barcode-recovery enrichment, weak-signal
 multipart upload, auto-retry) are in `ROADMAP.md`.
