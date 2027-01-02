@@ -135,12 +135,13 @@ function checkHeading(geometry, heading, headingEnd) {
     return narrower > 0 && overlap >= 0.2 * narrower && range(p.box, down)[1] >= hTop;
   });
 
-  // The least room under any paragraph in the column. Both bottom corners of
-  // each: on a tilted photo they tie along the reading direction, and one can
-  // sit at the frame's edge while the other has room to spare.
+  // The least room under any corner in the column. Every corner, not the
+  // lowest one: on a tilted photo two corners tie along the reading direction
+  // and one can sit at the frame's edge while the other has room to spare; and
+  // a paragraph printed another way up has its own idea of "bottom".
   let room = Infinity;
   for (const p of column) {
-    for (const v of [p.box[2], p.box[3]]) {
+    for (const v of p.box) {
       room = Math.min(room, distanceToEdge(v, down, geometry.width, geometry.height));
     }
   }

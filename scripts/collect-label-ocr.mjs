@@ -22,8 +22,8 @@
  */
 import { gunzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
-import { checkIngredientList, ingredientHeadingEnd } from '../api/analyze.js';
-import { summarizeGeometry, checkListEndPosition } from '../api/_listPosition.js';
+import { checkIngredientList, listEndShadow } from '../api/analyze.js';
+import { summarizeGeometry } from '../api/_listPosition.js';
 
 const BUCKET = 'https://openfoodfacts-images.s3.eu-west-3.amazonaws.com';
 const CONCURRENCY = 16;
@@ -71,7 +71,7 @@ await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
       const response = JSON.parse(gunzipSync(await get(`${BUCKET}/${key}`))).responses?.[0];
       const text = response?.fullTextAnnotation?.text ?? '';
       if (!text.toLowerCase().includes(opts.word.toLowerCase())) continue;
-      reads.push({ source: key.slice('data/'.length, -'.json.gz'.length), gate: checkIngredientList(text), position: checkListEndPosition(summarizeGeometry(response), ingredientHeadingEnd), text });
+      reads.push({ source: key.slice('data/'.length, -'.json.gz'.length), gate: checkIngredientList(text), position: listEndShadow(text, summarizeGeometry(response)).listEndPosition ?? null, text });
     } catch {
       failed += 1;
     }

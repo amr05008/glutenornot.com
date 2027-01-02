@@ -97,6 +97,14 @@ describe('checkListEndPosition', () => {
     expect(checkListEndPosition(g, ingredientHeadingEnd)).toBe('at_edge');
   });
 
+  it('a paragraph printed upside down in the column still counts by its lowest corner', () => {
+    // PR #70 re-review: its own "bottom" corners are the ones furthest from the edge.
+    const g = summarizeGeometry(vision({ width: 1000, height: 1000, paragraphs: [LIST, BESIDE] }));
+    expect(checkListEndPosition(g, ingredientHeadingEnd)).toBe('in_frame');
+    g.paragraphs.push({ text: 'LOT 1234', box: [{ x: 200, y: 999 }, { x: 120, y: 999 }, { x: 120, y: 849 }, { x: 200, y: 849 }], lineHeight: 20 });
+    expect(checkListEndPosition(g, ingredientHeadingEnd)).toBe('at_edge');
+  });
+
   it('unknown when the read has a heading no paragraph holds', () => {
     // Vision put "Ingredients" and its list in separate paragraphs: the text
     // check sees two headings, the geometry one. Never a partial answer.
