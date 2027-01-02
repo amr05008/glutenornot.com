@@ -1311,6 +1311,33 @@ describe('analyze handler analytics', () => {
     );
   });
 
+  it('shadow: records the position check beside the full-stop rule and changes no verdict', async () => {
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    const analysis = { mode: 'label', verdict: 'safe', flagged_ingredients: [], allergen_warnings: [], explanation: 'All clear.', confidence: 'high' };
+    // A list with no full stop, its bottom well inside the frame, text beside it.
+    const lines = ['Ingredients: sugar, invert sugar syrup, water,', 'glucose syrup, corn starch, citric acid, black carrot', 'concentrate, natural flavor, coconut oil, carnauba wax'];
+    const box = (x, y, w, h) => ({ vertices: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }] });
+    const para = (text, x, y, w) => ({ boundingBox: box(x, y, w, 20 * text.length), words: text.map((line, i) => ({ boundingBox: box(x, y + i * 20, w, 20), symbols: [...line].map((ch, j) => ({ text: ch, ...(j === line.length - 1 && { property: { detectedBreak: { type: 'LINE_BREAK' } } }) })) })) });
+    const vision = {
+      ok: true,
+      json: async () => ({ responses: [{
+        textAnnotations: [{ description: [...lines, 'Nice catch!', 'A PRODUCT OF SWEDEN'].join('\n') }],
+        fullTextAnnotation: { pages: [{ width: 1024, height: 1365, blocks: [{ paragraphs: [para(lines, 100, 500, 420), para(['Nice catch!', 'What you are holding'], 560, 500, 300), para(['A PRODUCT OF SWEDEN'], 100, 600, 300)] }] }] },
+      }] }),
+    };
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url) => (String(url).includes('anthropic')
+      ? { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(analysis) }] }) }
+      : vision)));
+    const res = mockRes();
+    await handler({ method: 'POST', body: { image: 'A'.repeat(4096) }, headers: {} }, res);
+    expect(res.statusCode).toBe(200);
+    // The full-stop rule still decides: no line-ending full stop, so caution.
+    expect(res.body.verdict).toBe('caution');
+    expect(trackScan).toHaveBeenCalledWith(
+      expect.objectContaining({ verdict: 'caution', listGate: 'no_end', listEndStop: false, listEndPosition: 'in_frame' })
+    );
+  });
+
   // End-to-end regression for the 2026-07-19 event: Vision returned 3 chars,
   // Claude answered "safe", and the app told a celiac the product was safe.
   it('never returns "safe" end-to-end when Vision extracted almost nothing', async () => {

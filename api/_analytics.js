@@ -116,7 +116,9 @@ function addCohort(props, weekId, firstWeek) {
  * Build the PostHog event properties for a scan, omitting absent optional fields.
  * Pure — no I/O.
  */
-function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSource, platform, appVersion, model, claudeVia, claudeSpeed, country, region, city, confidence, hadIngredientData, gfLabelPresent, imageKb, ocrChars, gfClaimPresent, listGate, cautionReason, retakeReason, retakeAfter, retakeWithheld, listHeadingWord, ocrMs, claudeMs, totalMs, engine, jevOutcome, jevVia, jevMs, lookupMs, weekId, firstWeek } = {}) {
+const LIST_END_POSITIONS = ['in_frame', 'at_edge', 'open', 'side', 'unknown'];
+
+function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSource, platform, appVersion, model, claudeVia, claudeSpeed, country, region, city, confidence, hadIngredientData, gfLabelPresent, imageKb, ocrChars, gfClaimPresent, listGate, cautionReason, retakeReason, retakeAfter, retakeWithheld, listHeadingWord, listEndPosition, listEndStop, ocrMs, claudeMs, totalMs, engine, jevOutcome, jevVia, jevMs, lookupMs, weekId, firstWeek } = {}) {
   const props = { method, verdict };
   addCohort(props, weekId, firstWeek);
   if (mode != null) props.mode = mode;
@@ -177,6 +179,11 @@ function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSour
   // ends; applyIngredientListGate). Present only when the gate fired, so its
   // count over OCR label scans is the gate's cost. A reason, never the text.
   if (listGate != null) props.list_gate = listGate;
+  // SHADOW (plans/list-end-position-2027-01-01.md): where the list's bottom
+  // sits in the photo, beside what the full-stop rule said, on every photo
+  // read that has a heading. Changes no verdict. Enums, never coordinates or text.
+  if (LIST_END_POSITIONS.includes(listEndPosition)) props.list_end_position = listEndPosition;
+  if (typeof listEndStop === 'boolean') props.list_end_stop = listEndStop;
   // Decision 006: which of the fixed reasons a caution named (an enum, never
   // content). Its distribution is the day-28 read of plans/verdict-calibration.
   if (cautionReason != null) props.caution_reason = cautionReason;
@@ -393,6 +400,8 @@ function anonId(ip) {
  * @param {number} [input.ocrChars]         OCR path only: chars of text Vision extracted
  * @param {boolean} [input.gfClaimPresent]  OCR path only: the text carried a gluten-free claim phrase
  * @param {'no_heading'|'no_end'} [input.listGate] OCR path only: why a "safe" was withheld as a cut-off list
+ * @param {'in_frame'|'at_edge'|'open'|'side'|'unknown'} [input.listEndPosition] OCR path, reads with a heading: the shadow position check's answer
+ * @param {boolean} [input.listEndStop] OCR path, reads with a heading: the full-stop end rule passed
  * @param {'oats'|'may_contain'|'conflict'|'undeclared_source'|'incomplete'|'other'} [input.cautionReason] label cautions only
  * @param {'no_heading'|'no_end'|'too_little_text'|'unclear'} [input.retakeReason] OCR path only: the response asked for a retake, and why (decision 009)
  * @param {'no_heading'|'no_end'|'too_little_text'|'unclear'} [input.retakeAfter]  OCR path only: this photo followed a retake screen for that reason (decision 009)

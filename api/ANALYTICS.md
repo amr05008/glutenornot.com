@@ -39,6 +39,22 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
   caution share into labeled vs unlabeled products so the claim rule (decision
   003, `plans/gf-label-claim-2026-08-28.md`) is measurable. A flag, never the
   text — the privacy invariant below holds. Omitted on barcode scans.
+- `list_end_position` and `list_end_stop` (OCR only, **shadow**, on every photo
+  read that has an ingredients heading, whatever the verdict) — a trial of
+  judging the list's end by where it sits in the photo instead of by a full
+  stop (`plans/list-end-position-2027-01-01.md`, `api/_listPosition.js`).
+  `list_end_position`: `in_frame` (the text column under the heading stops
+  clear of the photo's edge, the last read line doesn't say more follows, and
+  other text sits beside the list), `at_edge` (it runs to the edge), `open`
+  (the last read line ends in a comma or similar), `side` (nothing readable
+  beside the list, so its line ends may be out of sight, as on a jar),
+  `unknown` (no usable positions). `list_end_stop`: what today's full-stop rule said.
+  Neither changes a verdict. Enums and a boolean, never coordinates or text.
+  The read: among `list_gate = 'no_end'`, the share `in_frame` is what the
+  change would release. For what making position required would hold back,
+  count `verdict = 'safe'` label scans with `list_end_stop = true` whose
+  position is not `in_frame`, by value. Both are frequencies: neither says
+  whether an unseen ingredient was safe.
 - `list_gate` (OCR only, present only when it fired) — why a Claude `safe` on a
   label was delivered as `caution` because the ingredient list looked cut off:
   `no_heading` (no "Ingredients:"-style heading in the read — the start of the
