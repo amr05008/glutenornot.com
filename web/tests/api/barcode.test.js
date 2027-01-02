@@ -810,6 +810,19 @@ describe('lookupProduct: an empty record is not an answer', () => {
     expect(asked.upcitemdb).toHaveLength(0);
   });
 
+  // PR #71 round 3: a name can carry a verdict on its own, in any language.
+  it.each([['Soy Sauce'], ['小麦粉']])('the Open Food Facts name %s still reaches Claude beside USDA\'s', async (name) => {
+    stub({ off: { status: 1, product: { ...EMPTY_OFF.product, product_name: name } } });
+    const product = await lookupProduct('041565000272');
+    expect(product.source).toBe('usda');
+    expect(product.product_name).toBe(`${name} / PICANTE SAUCE`);
+  });
+
+  it('the same name in both sources is said once', async () => {
+    stub({ off: { status: 1, product: { ...EMPTY_OFF.product, product_name: 'PICANTE SAUCE' } } });
+    expect((await lookupProduct('041565000272')).product_name).toBe('PICANTE SAUCE');
+  });
+
   it('keeps the empty Open Food Facts record when USDA has nothing, and never asks UPCitemdb', async () => {
     const asked = stub({ usda: () => ({ foods: [] }) });
     const product = await lookupProduct('041565000272');
@@ -975,6 +988,29 @@ describe('lookupUSDA: barcode forms and the GTIN match', () => {
     expect(product.ingredients_text).toBeUndefined();
   });
 
+  it.each([
+    ['a full page with no count', {}],
+    ['a count that is not a number', { totalHits: 'many' }],
+    ['a negative count', { totalHits: -1 }],
+  ])('withholds the ingredients on %s', async (_what, meta) => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const q = new URL(String(url)).searchParams.get('query');
+      const foods = Array.from({ length: 10 }, () => food(q));
+      return { ok: true, json: async () => ({ ...meta, foods }) };
+    }));
+    const product = await lookupUSDA('0013000006057');
+    expect(product.source).toBe('usda');
+    expect(product.ingredients_text).toBeUndefined();
+  });
+
+  it('a full page with a count that says it is everything is complete', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const q = new URL(String(url)).searchParams.get('query');
+      return { ok: true, json: async () => ({ totalHits: 10, totalPages: 1, foods: Array.from({ length: 10 }, () => food(q)) }) };
+    }));
+    expect((await lookupUSDA('0013000006057')).ingredients_text).toMatch(/TOMATO/);
+  });
+
   it('a 200 with no foods list is a failed request, not an empty one', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url) => {
       const q = new URL(String(url)).searchParams.get('query');
@@ -1036,8 +1072,19 @@ describe('lookupUSDA: barcode forms and the GTIN match', () => {
       expect(product.ingredients_text).toBeUndefined();
     });
 
-    it('the same list under two forms, spelled a little differently, is one list', async () => {
-      vi.stubGlobal('fetch', byForm({ '012345678905': 'RICE, OIL, SALT.', '0012345678905': 'Rice, oil, salt' }));
+    // PR #71 round 3: punctuation decides what a gluten-free claim covers.
+    it.each([
+      [{ '012345678905': 'Rice (gluten free), oats, salt.', '0012345678905': 'Rice, gluten-free oats, salt.' }],
+      [{ '012345678905': 'Rice, gluten-free oats, salt.', '0012345678905': 'Rice (gluten free), oats, salt.' }],
+    ])('lists that differ only in punctuation are different lists', async (lists) => {
+      vi.stubGlobal('fetch', byForm(lists));
+      const product = await lookupUSDA('012345678905');
+      expect(product.source).toBe('usda');
+      expect(product.ingredients_text).toBeUndefined();
+    });
+
+    it('the same list under two forms, differing only in case, spacing and a final full stop, is one list', async () => {
+      vi.stubGlobal('fetch', byForm({ '012345678905': 'RICE,  OIL, SALT.', '0012345678905': 'Rice, oil, salt' }));
       const product = await lookupUSDA('012345678905');
       expect(product.ingredients_text).toMatch(/rice/i);
     });

@@ -452,7 +452,12 @@ async function lookupProduct(barcode) {
     const usda = await queryUSDA(barcode);
     if (usda.outcome === 'match') {
       console.log('Open Food Facts record empty; found ingredients in USDA FoodData Central');
-      return { ...usda.record, primaryEmpty: 'rescued' };
+      // The one thing the empty record did say is its name, and a name can
+      // carry a verdict on its own ("Soy Sauce"). It goes to Claude beside
+      // USDA's, never replaced by it. Nothing else crosses over.
+      const names = [offResult.product_name, usda.record.product_name].filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim());
+      const product_name = [...new Set(names)].join(' / ') || undefined;
+      return { ...usda.record, product_name, primaryEmpty: 'rescued' };
     }
     return stay(usda.outcome);
   }
@@ -596,7 +601,10 @@ const USDA_PAGE_SIZE = 10;
 // 8-digit scan may be EAN-8 or UPC-E, and UPC-E does not expand by padding
 // (01234558 is 012345000058), so short scans are never matched.
 const gtin14 = (code) => (typeof code === 'string' && /^\d{12,14}$/.test(code) ? code.padStart(14, '0') : null);
-const sameList = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// Two statements are the same list only if they differ in nothing but case,
+// spacing and a final full stop. Commas and brackets decide what a claim
+// covers: "rice (gluten free), oats" is not "rice, gluten-free oats".
+const sameList = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/\s*\.$/, '');
 
 /**
  * Ask USDA FoodData Central about a scan.
@@ -687,9 +695,13 @@ async function lookupUSDAForm(form, target, signal) {
     // the scanned code. A row with no GTIN, a malformed one, or another one
     // is a different item and is never used.
     const rows = data.foods.filter((food) => gtin14(food?.gtinUpc) === target);
-    // More hits than the page holds: an unseen row could be this product too.
-    const truncated = Number(data.totalHits) > data.foods.length || Number(data.totalPages) > 1;
-    return { rows, complete: !truncated };
+    // Is this page every hit? An unseen row could be this product too. With a
+    // valid count, the count decides; without one, only a page that isn't
+    // full is known to be the last.
+    const hits = data.totalHits;
+    const counted = Number.isInteger(hits) && hits >= 0;
+    const allHere = counted ? hits <= data.foods.length : hits === undefined && data.foods.length < USDA_PAGE_SIZE;
+    return { rows, complete: allHere && !(Number(data.totalPages) > 1) };
   } catch (error) {
     console.error('USDA lookup error:', error.message);
     return { rows: [], complete: false };
