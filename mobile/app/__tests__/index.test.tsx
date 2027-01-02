@@ -1042,13 +1042,46 @@ describe('barcode recovery (plans/barcode-recovery-2026-09-05.md)', () => {
       expect(JSON.stringify(mockSendRecoveryEvent.mock.calls)).not.toContain(BARCODE);
     });
 
+    it('says nothing to VoiceOver when the flow is left before the announcement', async () => {
+      const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+      mockLookupBarcode.mockRejectedValueOnce(new APIError('Product not found', 'not_found'));
+      const { getByTestId, getByLabelText } = render(<CameraScreen />);
+      await scan(getByTestId);
+      await act(async () => { fireEvent.press(getByLabelText('Scan another product')); });
+      await act(async () => { jest.advanceTimersByTime(1000); });
+      expect(announce).not.toHaveBeenCalled();
+      announce.mockRestore();
+    });
+
+    it('caps text growth for everything that shares the column with the shutter', async () => {
+      mockLookupBarcode.mockResolvedValueOnce(MISSING_CONTEXT as any);
+      const { getByTestId, getByText } = render(<CameraScreen />);
+      await scan(getByTestId);
+      for (const text of [
+        'Scan another product',
+        'No ingredients on file',
+        SENTINEL_NAME,
+        'We can’t tell if it’s gluten-free from the barcode.',
+        'PHOTO ONLY',
+        'Scan the ingredient label',
+        'Include the ingredient list and allergen statement, then tap the capture button.',
+      ]) {
+        expect(getByText(text).props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.4);
+      }
+    });
+
     it('tells VoiceOver once per flow why the camera is back', async () => {
       const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
       mockLookupBarcode.mockRejectedValueOnce(new APIError('Product not found', 'not_found'));
       const { getByTestId } = render(<CameraScreen />);
       await scan(getByTestId);
+      // Not in the tick that swaps the spinner for the camera: iOS can drop it
+      expect(announce).not.toHaveBeenCalled();
+      await act(async () => { jest.advanceTimersByTime(350); });
+      expect(announce).toHaveBeenCalledTimes(1);
       await act(async () => { focusControl.blur(); });
       await act(async () => { focusControl.focus(); });
+      await act(async () => { jest.advanceTimersByTime(1000); });
       expect(announce).toHaveBeenCalledTimes(1);
       expect(announce.mock.calls[0][0]).toContain('Product not found');
       announce.mockRestore();

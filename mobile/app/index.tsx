@@ -12,7 +12,7 @@ import { newRecoveryFlowId, sendRecoveryEvent, RecoveryReason } from '../service
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Toast } from '../components/Toast';
 import { StateScreen } from '../components/StateScreen';
-import { RecoveryNotice, RECOVERY_NOTICE_COPY } from '../components/RecoveryNotice';
+import { RecoveryNotice, RECOVERY_MAX_FONT_SCALE, RECOVERY_NOTICE_COPY } from '../components/RecoveryNotice';
 import { Icon, Reticle } from '../components/Icon';
 import { AnalysisResult, FOOD_BARCODE_TYPES, isRetakeReason, RetakeReason } from '../constants/verdicts';
 import { theme } from '../constants/theme';
@@ -72,6 +72,10 @@ const RECOVERY_CAPTURE_COPY = {
   guidance: 'Include the ingredient list and allergen statement, then tap the capture button.',
   exit: 'Scan another product',
 };
+
+// iOS moves VoiceOver focus when the camera replaces the spinner, and that can
+// swallow an announcement made in the same tick, so the notice waits for it.
+const NOTICE_ANNOUNCE_DELAY_MS = 350;
 
 // How long the native camera session gets to settle before a torch transition
 // is trusted to reach the LED (see the torch-application effect).
@@ -461,9 +465,12 @@ export default function CameraScreen() {
     if (!noticeVisible || !recovery) return;
     sendRecoveryEvent(recovery.id, recovery.reason, 'shown');
     if (announcedFlowRef.current === recovery.id) return;
-    announcedFlowRef.current = recovery.id;
     const { title, body } = RECOVERY_NOTICE_COPY[recovery.reason];
-    AccessibilityInfo.announceForAccessibility(`${title}. ${body} ${RECOVERY_CAPTURE_COPY.title}.`);
+    const timer = setTimeout(() => {
+      announcedFlowRef.current = recovery.id;
+      AccessibilityInfo.announceForAccessibility(`${title}. ${body} ${RECOVERY_CAPTURE_COPY.title}.`);
+    }, NOTICE_ANNOUNCE_DELAY_MS);
+    return () => clearTimeout(timer); // left before it spoke: say nothing
   }, [noticeVisible, recovery]);
 
   // Commit a result: count, history, push — the one place a response becomes
@@ -1066,7 +1073,7 @@ export default function CameraScreen() {
               accessibilityHint="Leaves photo-only mode and turns barcode scanning back on"
             >
               <Icon name="close" size={17} color="#fff" stroke={2.1} />
-              <Text style={styles.exitPillText}>{RECOVERY_CAPTURE_COPY.exit}</Text>
+              <Text style={styles.exitPillText} maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>{RECOVERY_CAPTURE_COPY.exit}</Text>
             </TouchableOpacity>
             {torchButton(false)}
           </View>
@@ -1079,11 +1086,11 @@ export default function CameraScreen() {
             </View>
           </View>
           <View style={styles.recoveryInstruction}>
-            <Text style={styles.recoveryEyebrow}>{RECOVERY_CAPTURE_COPY.eyebrow}</Text>
-            <Text style={styles.recoveryTitle} accessibilityRole="header">
+            <Text style={styles.recoveryEyebrow} maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>{RECOVERY_CAPTURE_COPY.eyebrow}</Text>
+            <Text style={styles.recoveryTitle} accessibilityRole="header" maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>
               {RECOVERY_CAPTURE_COPY.title}
             </Text>
-            <Text style={styles.recoveryGuidance}>{RECOVERY_CAPTURE_COPY.guidance}</Text>
+            <Text style={styles.recoveryGuidance} maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>{RECOVERY_CAPTURE_COPY.guidance}</Text>
           </View>
           <View style={styles.controlsRow}>
             {bottomControls('Capture photo of the ingredient label', 'Takes a photo of the label to scan for gluten')}

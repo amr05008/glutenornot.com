@@ -34,8 +34,10 @@ interface RecoveryNoticeProps {
 }
 
 // The card shares a fixed-height column with the shutter and can't scroll, so
-// its text stops growing before it could push the controls off a small phone.
-const MAX_FONT_SCALE = 1.4;
+// all of the column's text (this card, and the exit pill and instructions in
+// app/index.tsx) stops growing before it could push the controls off a small
+// phone.
+export const RECOVERY_MAX_FONT_SCALE = 1.4;
 
 export function RecoveryNotice({ reason, productName }: RecoveryNoticeProps) {
   const copy = RECOVERY_NOTICE_COPY[reason];
@@ -43,15 +45,15 @@ export function RecoveryNotice({ reason, productName }: RecoveryNoticeProps) {
     <View style={styles.card}>
       <Icon name={copy.icon} size={22} color={theme.color.ink} stroke={2} />
       <View style={styles.copy}>
-        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>
           {copy.title}
         </Text>
         {productName ? (
-          <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>
             {productName}
           </Text>
         ) : null}
-        <Text style={styles.body} maxFontSizeMultiplier={MAX_FONT_SCALE}>{copy.body}</Text>
+        <Text style={styles.body} maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>{copy.body}</Text>
       </View>
     </View>
   );
