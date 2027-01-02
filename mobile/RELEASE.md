@@ -625,6 +625,19 @@ clean throughout):
 
 - **CocoaPods not installed** — `expo run:ios` auto-installs it via Homebrew on first
   run. One-time; just let it finish.
+- **Mac mini, first build 2027-01-01 (1.5.3):**
+  - Xcode came from `xcodes install 27.3` (Homebrew `xcodes`; it asks for the Apple ID).
+    `xcode-select` then still points at the command line tools:
+    `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
+  - Signing in to download Xcode does not sign in to Xcode. The first archive failed
+    with `No Accounts: Add a new account in Accounts settings` until the Apple ID was
+    added under Xcode → Settings → Accounts. Automatic signing then made the
+    certificate during the archive.
+  - The Sentry token for uploads is the 1Password item `sentry-mini-org` (an
+    organization token, `org:ci`), written to `~/.sentryclirc` with `opx`. The older
+    `sentry-mini` is a personal read token and cannot upload.
+  - There is no `.env` on the mini: keys for evals and scripts load with `opx` from
+    `.env.op`.
 - **`error: Internal inconsistency error: never received target ended message`** —
   Xcode build-system race under heavy parallel compilation; fails on a *different
   random Pod each run*. Fix once (persists in Xcode prefs):
