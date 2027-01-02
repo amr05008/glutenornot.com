@@ -118,7 +118,7 @@ function addCohort(props, weekId, firstWeek) {
  */
 const LIST_END_POSITIONS = ['in_frame', 'at_edge', 'open', 'side', 'unknown'];
 
-function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSource, platform, appVersion, model, claudeVia, claudeSpeed, country, region, city, confidence, hadIngredientData, gfLabelPresent, imageKb, ocrChars, gfClaimPresent, listGate, cautionReason, retakeReason, retakeAfter, retakeWithheld, listHeadingWord, listEndPosition, listEndStop, ocrMs, claudeMs, totalMs, engine, jevOutcome, jevVia, jevMs, lookupMs, weekId, firstWeek } = {}) {
+function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSource, platform, appVersion, model, claudeVia, claudeSpeed, country, region, city, confidence, hadIngredientData, gfLabelPresent, imageKb, ocrChars, gfClaimPresent, listGate, cautionReason, retakeReason, retakeAfter, retakeWithheld, listHeadingWord, listEndPosition, listEndStop, primaryEmpty, ocrMs, claudeMs, totalMs, engine, jevOutcome, jevVia, jevMs, lookupMs, weekId, firstWeek } = {}) {
   const props = { method, verdict };
   addCohort(props, weekId, firstWeek);
   if (mode != null) props.mode = mode;
@@ -216,6 +216,10 @@ function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSour
   // Jev-served scan has no claude_ms — Claude is still running as its audit.
   if (ocrMs != null) props.ocr_ms = ocrMs;
   if (lookupMs != null) props.lookup_ms = lookupMs;
+  // Barcode path: the first source had the product with nothing to judge it
+  // by. With data_source it gives the rescue rate of the USDA fall-through
+  // (usda = rescued, openfoodfacts = still a dead end). A flag, never the barcode.
+  if (primaryEmpty === true) props.primary_empty = true;
   if (claudeMs != null) props.claude_ms = claudeMs;
   if (totalMs != null) props.total_ms = totalMs;
   // IP-derived geo from the Vercel edge (see getClientGeo). Use PostHog's
@@ -412,6 +416,7 @@ function anonId(ip) {
  * @param {number} [input.claudeMs]         Claude round-trip in ms (incl. retries); absent on a Jev-served scan
  * @param {number} [input.totalMs]          request → verdict in ms (OCR: from the body's arrival)
  * @param {number} [input.lookupMs]         Barcode path only: database waterfall in ms
+ * @param {boolean} [input.primaryEmpty]    Barcode path only: the first source had the product with no ingredients or allergen tags
  * @param {'claude'|'jev'} [input.engine]   Barcode path only: whose verdict was served
  * @param {'settled_safe'|'settled_unsafe'|'fell_through'|'timeout'|'error'|'skipped'} [input.jevOutcome] Barcode path, JEV_MODE ≠ off
  * @param {string} [input.jevVia]           Barcode path, JEV_MODE ≠ off: the fast-path rule branch or gate

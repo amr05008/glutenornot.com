@@ -240,6 +240,7 @@ export default async function handler(req, res) {
         verdict: 'caution',
         confidence: 'low',
         hadIngredientData: false,
+        primaryEmpty: product.primaryEmpty,
         cautionReason: 'incomplete',
         gfLabelPresent: hasGlutenFreeLabelTag(product.labels_tags),
         dataSource: product.source,
@@ -287,6 +288,7 @@ export default async function handler(req, res) {
       appVersion,
       method: 'barcode',
       hadIngredientData: true,
+      primaryEmpty: product.primaryEmpty,
       gfLabelPresent: hasGlutenFreeLabelTag(product.labels_tags),
       dataSource: product.source,
       lookupMs,
@@ -431,9 +433,28 @@ async function runFastPath(product) {
 async function lookupProduct(barcode) {
   // Try Open Food Facts first
   const offResult = await lookupOpenFoodFacts(barcode);
-  if (offResult) {
+  if (offResult && hasUsableData(offResult)) {
     console.log('Found product in Open Food Facts');
     return offResult;
+  }
+
+  // Open Food Facts has the product but nothing to judge it by. An empty
+  // record is not an answer (plans/usda-fall-through-2027-01-01.md): it was
+  // 117 of 452 barcode scans in the 30 days to 2027-01-01, and each stopped
+  // the search here. Ask USDA, and answer from its record alone if it has an
+  // ingredient statement. Sources are never mixed: the gluten-free-label rule
+  // reads tags as a claim about the whole record.
+  if (offResult) {
+    const empty = { ...offResult, primaryEmpty: true };
+    // Fail closed: switching source would drop a package statement this
+    // record carries (a gluten label of any kind, or a traces tag).
+    if (carriesGlutenStatement(offResult) || !process.env.USDA_API_KEY) return empty;
+    const usdaResult = await lookupUSDA(barcode);
+    if (usdaResult && String(usdaResult.ingredients_text ?? '').trim()) {
+      console.log('Open Food Facts record empty; found ingredients in USDA FoodData Central');
+      return { ...usdaResult, primaryEmpty: true };
+    }
+    return empty;
   }
 
   // Try USDA FoodData Central (if API key is configured)
@@ -523,13 +544,42 @@ async function lookupOpenFoodFacts(barcode) {
   return null;
 }
 
+/** Is there anything in the record to judge? Mirrors buildIngredientContext. */
+function hasUsableData(product) {
+  return Boolean(product.ingredients_text) || (Array.isArray(product.allergens_tags) && product.allergens_tags.length > 0);
+}
+
+/** Does an otherwise empty record still carry a package statement about gluten? */
+function carriesGlutenStatement(product) {
+  const labels = product.labels_tags;
+  return hasGlutenFreeLabelTag(labels)
+    || adverseGlutenLabels(labels).length > 0
+    || unrecognizedGlutenLabels(labels).length > 0
+    || (Array.isArray(product.traces_tags) && product.traces_tags.length > 0);
+}
+
+const gtinCore = (code) => String(code ?? '').replace(/\D/g, '').replace(/^0+/, '');
+
 /**
  * Look up a product in USDA FoodData Central
  * Requires USDA_API_KEY env var (free at https://fdc.nal.usda.gov/api-key-signup/)
+ *
+ * USDA's search matches only the exact digits it stores, and it stores 12-,
+ * 13- and 14-digit forms of the same code (probe 2027-01-01: three common US
+ * barcodes were found as 13 digits with a leading zero and not as 12). So try
+ * each form the scan could be stored as, together, and take the first match.
  */
 async function lookupUSDA(barcode) {
+  const core = gtinCore(barcode);
+  if (!core) return null;
+  const forms = [...new Set([String(barcode), ...[12, 13, 14].filter((n) => core.length <= n).map((n) => core.padStart(n, '0'))])];
+  const results = await Promise.all(forms.map((form) => lookupUSDAForm(form, core)));
+  return results.find(Boolean) ?? null;
+}
+
+async function lookupUSDAForm(barcode, core) {
   try {
-    const url = `${USDA_API}?query=${barcode}&dataType=Branded&pageSize=1&api_key=${process.env.USDA_API_KEY}`;
+    const url = `${USDA_API}?query=${barcode}&dataType=Branded&pageSize=5&api_key=${process.env.USDA_API_KEY}`;
 
     const response = await fetch(url, {
       headers: {
@@ -549,11 +599,11 @@ async function lookupUSDA(barcode) {
       return null;
     }
 
-    const food = data.foods[0];
-
-    // USDA uses gtinUpc field for barcode - verify it matches
-    if (food.gtinUpc && food.gtinUpc !== barcode) {
-      // Search returned a different product, not a barcode match
+    // The search is full-text: a hit is only this product if its own GTIN is
+    // the scanned code, leading zeros aside. A hit with no GTIN, or another
+    // one, is a different item and is never used.
+    const food = data.foods.find((f) => f?.gtinUpc && gtinCore(f.gtinUpc) === core);
+    if (!food) {
       return null;
     }
 
@@ -1546,6 +1596,7 @@ export {
   decideFastPath,
   lookupOpenFoodFacts,
   lookupUSDA,
+  lookupProduct,
   lookupNutritionix,
   lookupUpcItemDb,
   checkRateLimit,

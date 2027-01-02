@@ -530,3 +530,44 @@ describe('fast-path privacy (the analytics invariant, and what TypeSafe receives
     expect(JSON.stringify([trackScan.mock.calls, trackScanFailure.mock.calls, trackEngineAudit.mock.calls])).not.toContain('Zebra');
   });
 });
+
+describe('an empty Open Food Facts record rescued by USDA (plans/usda-fall-through-2027-01-01.md)', () => {
+  const EMPTY = { product_name: PRODUCT_NAME, ingredients_text: '', allergens_tags: [], traces_tags: [], labels_tags: [] };
+  function stubWithUsda(foods, claude = CLAUDE_SAFE) {
+    const spy = vi.fn(async (url) => {
+      const u = String(url);
+      if (u.includes('openfoodfacts')) return { ok: true, json: async () => ({ status: 1, product: EMPTY }) };
+      if (u.includes('api.nal.usda.gov')) return { ok: true, json: async () => ({ foods }) };
+      if (u.includes('typesafe')) return jevOk(CLEAR);
+      if (u.includes('anthropic')) return claudeOk(claude);
+      return { ok: true, json: async () => ({ status: 0 }) };
+    });
+    vi.stubGlobal('fetch', spy);
+    return spy;
+  }
+  beforeEach(() => {
+    process.env.USDA_API_KEY = 'usda-key';
+    process.env.JEV_MODE = 'full';
+  });
+
+  it('Claude answers from the USDA record; Jev is never asked, even in full mode', async () => {
+    const spy = stubWithUsda([{ gtinUpc: '012345678905', description: 'CRISPS', brandName: 'SECRET', ingredients: 'RICE, SUNFLOWER OIL, SEA SALT.' }]);
+    const res = await scan();
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ verdict: 'safe', data_source: 'usda' });
+    expect(res.body.result_reason).toBeUndefined();
+    expect(calls(spy, 'typesafe')).toHaveLength(0);
+    expect(calls(spy, 'anthropic')).toHaveLength(1);
+    // The prompt got USDA's ingredients and the no-allergen-data caveat's source.
+    expect(String(calls(spy, 'anthropic')[0][1].body)).toContain('RICE, SUNFLOWER OIL, SEA SALT.');
+    expect(trackScan).toHaveBeenCalledWith(expect.objectContaining({ dataSource: 'usda', primaryEmpty: true, engine: 'claude', hadIngredientData: true }));
+  });
+
+  it('with nothing in USDA the dead end is unchanged, and is counted', async () => {
+    const spy = stubWithUsda([]);
+    const res = await scan();
+    expect(res.body).toMatchObject({ verdict: 'caution', caution_reason: 'incomplete', result_reason: 'missing_context', data_source: 'openfoodfacts' });
+    expect(calls(spy, 'anthropic')).toHaveLength(0);
+    expect(trackScan).toHaveBeenCalledWith(expect.objectContaining({ dataSource: 'openfoodfacts', primaryEmpty: true, hadIngredientData: false }));
+  });
+});

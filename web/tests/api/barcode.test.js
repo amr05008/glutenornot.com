@@ -19,6 +19,7 @@ import handler, {
   isGlutenFamilyTag,
   lookupOpenFoodFacts,
   lookupUSDA,
+  lookupProduct,
   lookupNutritionix,
   lookupUpcItemDb,
 } from '../../../api/barcode.js';
@@ -779,6 +780,130 @@ describe('lookup timeouts', () => {
 // for many grocery items — a manufacturer ingredient statement embedded in its
 // description field. With ingredients a hit gets a full (reliability-caveated)
 // Claude analysis; without, it flows through the no-ingredient-data caution path.
+describe('lookupProduct: an empty record is not an answer', () => {
+  const EMPTY_OFF = { status: 1, product: { product_name: 'Picante Sauce', ingredients_text: '', allergens_tags: [], traces_tags: [], labels_tags: [] } };
+  const usdaFood = (extra = {}) => ({ gtinUpc: '0041565000272', description: 'PICANTE SAUCE', brandName: 'PACE', ingredients: 'CRUSHED TOMATOES, WATER, JALAPENO PEPPERS, ONIONS, VINEGAR, SALT.', ...extra });
+  // Route the stubbed fetch by host; count what each source was asked.
+  function stub({ off = EMPTY_OFF, usda = () => ({ foods: [usdaFood()] }) } = {}) {
+    const asked = { off: [], usda: [], upcitemdb: [] };
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const u = String(url);
+      if (u.includes('openfoodfacts')) { asked.off.push(u); return { ok: true, json: async () => off }; }
+      if (u.includes('api.nal.usda.gov')) { asked.usda.push(u); return { ok: true, json: async () => usda(new URL(u).searchParams.get('query')) }; }
+      asked.upcitemdb.push(u);
+      return { ok: true, json: async () => ({ items: [] }) };
+    }));
+    return asked;
+  }
+  let savedKey;
+  beforeEach(() => { savedKey = process.env.USDA_API_KEY; process.env.USDA_API_KEY = 'usda-key'; });
+  afterEach(() => {
+    if (savedKey === undefined) delete process.env.USDA_API_KEY; else process.env.USDA_API_KEY = savedKey;
+    vi.unstubAllGlobals();
+  });
+
+  it('answers from USDA alone when Open Food Facts has the product with nothing to judge', async () => {
+    const asked = stub();
+    const product = await lookupProduct('041565000272');
+    expect(product).toMatchObject({ source: 'usda', primaryEmpty: true, allergens_tags: null, labels_tags: null, traces_tags: null });
+    expect(product.ingredients_text).toMatch(/CRUSHED TOMATOES/);
+    expect(asked.upcitemdb).toHaveLength(0);
+  });
+
+  it('keeps the empty Open Food Facts record when USDA has nothing, and never asks UPCitemdb', async () => {
+    const asked = stub({ usda: () => ({ foods: [] }) });
+    const product = await lookupProduct('041565000272');
+    expect(product).toMatchObject({ source: 'openfoodfacts', product_name: 'Picante Sauce', primaryEmpty: true });
+    expect(asked.usda.length).toBeGreaterThan(0);
+    expect(asked.upcitemdb).toHaveLength(0);
+  });
+
+  it('keeps the empty record when USDA has the product with no ingredient statement', async () => {
+    stub({ usda: () => ({ foods: [usdaFood({ ingredients: '  ' })] }) });
+    expect(await lookupProduct('041565000272')).toMatchObject({ source: 'openfoodfacts', primaryEmpty: true });
+  });
+
+  it.each([
+    ['a gluten-free label', { labels_tags: ['en:no-gluten'] }],
+    ['a package statement that gluten is present', { labels_tags: ['en:contains-gluten'] }],
+    ['unrecognized gluten free text', { labels_tags: ['en:not-suitable-for-celiacs'] }],
+    ['a traces tag', { traces_tags: ['en:gluten'] }],
+  ])('does not switch source when the empty record carries %s', async (_what, extra) => {
+    const asked = stub({ off: { status: 1, product: { ...EMPTY_OFF.product, ...extra } } });
+    expect(await lookupProduct('041565000272')).toMatchObject({ source: 'openfoodfacts', primaryEmpty: true });
+    expect(asked.usda).toHaveLength(0);
+  });
+
+  it('a record with ingredients or allergen tags still ends the lookup at Open Food Facts', async () => {
+    let asked = stub({ off: { status: 1, product: { product_name: 'X', ingredients_text: 'rice, salt' } } });
+    let product = await lookupProduct('041565000272');
+    expect(product.source).toBe('openfoodfacts');
+    expect(product.primaryEmpty).toBeUndefined();
+    expect(asked.usda).toHaveLength(0);
+    asked = stub({ off: { status: 1, product: { product_name: 'X', allergens_tags: ['en:gluten'] } } });
+    product = await lookupProduct('041565000272');
+    expect(product.source).toBe('openfoodfacts');
+    expect(asked.usda).toHaveLength(0);
+  });
+
+  it('without a USDA key the empty record stands', async () => {
+    delete process.env.USDA_API_KEY;
+    const asked = stub();
+    expect(await lookupProduct('041565000272')).toMatchObject({ source: 'openfoodfacts', primaryEmpty: true });
+    expect(asked.usda).toHaveLength(0);
+  });
+});
+
+describe('lookupUSDA: barcode forms and the GTIN match', () => {
+  const food = (gtinUpc, extra = {}) => ({ gtinUpc, description: 'KETCHUP', brandName: 'HEINZ', ingredients: 'TOMATO CONCENTRATE, VINEGAR, SALT.', ...extra });
+  let savedKey;
+  beforeEach(() => { savedKey = process.env.USDA_API_KEY; process.env.USDA_API_KEY = 'usda-key'; });
+  afterEach(() => {
+    if (savedKey === undefined) delete process.env.USDA_API_KEY; else process.env.USDA_API_KEY = savedKey;
+    vi.unstubAllGlobals();
+  });
+  // USDA's search matches only the exact digits it stores.
+  const usdaStores = (stored, foods) => vi.fn(async (url) => {
+    const q = new URL(String(url)).searchParams.get('query');
+    return { ok: true, json: async () => ({ foods: q === stored ? foods : [] }) };
+  });
+
+  it.each([
+    ['12 digits scanned, 13 stored', '013000006057', '0013000006057'],
+    ['13 digits scanned, 12 stored', '0013000006057', '013000006057'],
+    ['12 digits scanned, 14 stored', '013000006057', '00013000006057'],
+    ['as scanned', '0013000006057', '0013000006057'],
+  ])('finds the product: %s', async (_what, scanned, stored) => {
+    const fetchSpy = usdaStores(stored, [food(stored)]);
+    vi.stubGlobal('fetch', fetchSpy);
+    expect(await lookupUSDA(scanned)).toMatchObject({ source: 'usda', brand: 'HEINZ' });
+    const asked = fetchSpy.mock.calls.map(([u]) => new URL(String(u)).searchParams.get('query'));
+    expect(new Set(asked).size).toBe(asked.length); // no form asked twice
+    expect(asked.length).toBeLessThanOrEqual(4);
+  });
+
+  it('rejects a hit whose GTIN is another product, or missing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ foods: [food('0099999999999')] }) })));
+    expect(await lookupUSDA('013000006057')).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ foods: [food(undefined)] }) })));
+    expect(await lookupUSDA('013000006057')).toBeNull();
+  });
+
+  it('picks the matching product when the search returns several', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ foods: [food('0099999999999', { brandName: 'OTHER' }), food('0013000006057')] }) })));
+    expect(await lookupUSDA('013000006057')).toMatchObject({ brand: 'HEINZ' });
+  });
+
+  it('one failing form does not lose a match on another', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const q = new URL(String(url)).searchParams.get('query');
+      if (q === '013000006057') throw new Error('timeout');
+      return { ok: true, json: async () => ({ foods: q === '0013000006057' ? [food(q)] : [] }) };
+    }));
+    expect(await lookupUSDA('013000006057')).toMatchObject({ source: 'usda' });
+  });
+});
+
 describe('lookupUpcItemDb', () => {
   afterEach(() => vi.unstubAllGlobals());
 

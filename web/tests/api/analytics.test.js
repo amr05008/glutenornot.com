@@ -889,3 +889,12 @@ describe('trackEngineAudit and runAfterResponse (off the response path)', () => 
     error.mockRestore();
   });
 });
+
+describe('primary_empty (USDA fall-through)', () => {
+  it('is recorded only when true', () => {
+    expect(buildScanProperties({ method: 'barcode', verdict: 'safe', primaryEmpty: true })).toMatchObject({ primary_empty: true });
+    expect(buildScanProperties({ method: 'barcode', verdict: 'safe', primaryEmpty: false })).not.toHaveProperty('primary_empty');
+    expect(buildScanProperties({ method: 'barcode', verdict: 'safe', primaryEmpty: '012345678905' })).not.toHaveProperty('primary_empty');
+    expect(buildScanProperties({ method: 'barcode', verdict: 'safe' })).not.toHaveProperty('primary_empty');
+  });
+});
