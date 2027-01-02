@@ -86,6 +86,29 @@ describe('cohortHeaders', () => {
     }
   });
 
+  it('a failed read sends nothing, writes nothing, and keeps the stored pair', async () => {
+    const first = await cohortHeaders(WED);
+    await incrementLifetimeScanCount();
+    _resetCohortCache(); // a relaunch
+    const setItem = AsyncStorage.setItem as jest.Mock;
+    setItem.mockClear(); // the setup's own writes
+    (AsyncStorage.getItem as jest.Mock).mockRejectedValueOnce(new Error('read failed'));
+    expect(await cohortHeaders(WED)).toEqual({});
+    expect(setItem).not.toHaveBeenCalled();
+    expect(await cohortHeaders(WED)).toEqual(first);
+  });
+
+  it('a call that overlaps a lookup from another week gets no headers, never that week\'s token', async () => {
+    const SUN = Date.parse('2027-01-17T23:59:59Z');
+    const MON = Date.parse('2027-01-18T00:00:01Z');
+    const [sun, mon] = await Promise.all([cohortHeaders(SUN), cohortHeaders(MON)]);
+    expect(sun['X-Week-Id']).toMatch(UUID_V4);
+    expect(mon).toEqual({});
+    const next = await cohortHeaders(MON);
+    expect(next['X-Week-Id']).toMatch(UUID_V4);
+    expect(next['X-Week-Id']).not.toBe(sun['X-Week-Id']);
+  });
+
   it('starts over from malformed stored state', async () => {
     await AsyncStorage.setItem('glutenornot_cohort', '{"weekId":7}');
     const h = await cohortHeaders(WED);
@@ -97,6 +120,13 @@ describe('lastCohortHeaders', () => {
   it('is empty before the first attempt, then what that attempt sent', async () => {
     expect(lastCohortHeaders()).toEqual({});
     const h = await cohortHeaders(WED);
-    expect(lastCohortHeaders()).toEqual(h);
+    expect(lastCohortHeaders(WED)).toEqual(h);
+  });
+
+  it('never sends last week\'s token when the rotation failed', async () => {
+    await cohortHeaders(WED);
+    jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
+    expect(await cohortHeaders(WED + WEEK)).toEqual({});
+    expect(lastCohortHeaders(WED + WEEK)).toEqual({});
   });
 });

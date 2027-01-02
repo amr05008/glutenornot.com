@@ -77,7 +77,7 @@ export function sendFailureBeacon(
     const elapsed = Number.isFinite(elapsedMs) ? { elapsed_ms: Math.round(elapsedMs as number) } : {};
     fetch(TRACK_API_URL, {
       method: 'POST',
-      // Return visits: the values the failed attempt itself carried.
+      // Return visits: this week's pair from memory, or neither.
       headers: { ...clientHeaders(), ...lastCohortHeaders() },
       body: JSON.stringify({ method, reason, ...elapsed, ...(retakeAfter ? { retake_after: retakeAfter } : {}) }),
     }).catch(() => {});

@@ -122,10 +122,14 @@ export interface CohortState {
   weekOf: string;
 }
 
-/** The stored state, or null when absent or malformed. Never throws. */
+/**
+ * The stored state, or null when absent or malformed. Throws when the read
+ * itself fails: a failed read is not "nothing stored", and treating it so
+ * would replace a real token and first week.
+ */
 export async function getCohortState(): Promise<CohortState | null> {
+  const raw = await AsyncStorage.getItem(COHORT_KEY);
   try {
-    const raw = await AsyncStorage.getItem(COHORT_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as Partial<CohortState> | null;
     return s && typeof s.firstWeek === 'string' && typeof s.weekId === 'string' && typeof s.weekOf === 'string'

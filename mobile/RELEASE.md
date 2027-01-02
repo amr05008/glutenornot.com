@@ -221,8 +221,9 @@ For the 1.5.3 release:
 - Release notes say plainly that this version counts return visits anonymously
   and that the privacy policy is updated.
 - Smoke check: a scan from the `-rc.smoke` build shows `week_id` and `first_week`
-  on its `scan` event; then run the two reads in `api/ANALYTICS.md` ("Return
-  visits"), which have never been run.
+  on its `scan` event. Check that event directly: the two reads in
+  `api/ANALYTICS.md` ("Return visits") exclude `-rc` builds, have never been
+  run, and need the fixes from the PR #66 review before first use.
 
 Other candidates for a later build (barcode-recovery enrichment, weak-signal
 multipart upload, auto-retry) are in `ROADMAP.md`.

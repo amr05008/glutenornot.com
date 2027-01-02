@@ -61,6 +61,7 @@ async function resolve(now: number): Promise<Record<string, string>> {
  * the headers are omitted and the scan goes ahead without them.
  */
 export function cohortHeaders(now: number = Date.now()): Promise<Record<string, string>> {
+  const week = weekStart(now);
   if (!pending) {
     pending = resolve(now)
       .catch(() => ({}))
@@ -74,15 +75,21 @@ export function cohortHeaders(now: number = Date.now()): Promise<Record<string, 
   const giveUp = new Promise<Record<string, string>>((done) => {
     timer = setTimeout(() => done({}), STORAGE_WAIT_MS);
   });
-  return Promise.race([pending, giveUp]).finally(() => clearTimeout(timer));
+  // A lookup already in flight may belong to another week (a scan either side
+  // of Monday 00:00 UTC). Never hand this caller that week's token: it goes
+  // without headers, and the next attempt rotates.
+  const mine = pending.then(() => (cached?.weekOf === week ? toHeaders(cached) : {}));
+  return Promise.race([mine, giveUp]).finally(() => clearTimeout(timer));
 }
 
 /**
- * The headers the last scan attempt used, for the fire-and-forget failure
- * beacon (which can't await). Empty before the first attempt of this launch.
+ * This week's headers from memory, for the fire-and-forget failure beacon
+ * (which can't await). Empty before the first attempt of this launch, and
+ * empty when the cached token is from an earlier week (a rotation that
+ * failed): last week's token is never sent this week.
  */
-export function lastCohortHeaders(): Record<string, string> {
-  return cached ? toHeaders(cached) : {};
+export function lastCohortHeaders(now: number = Date.now()): Record<string, string> {
+  return cached?.weekOf === weekStart(now) ? toHeaders(cached) : {};
 }
 
 /** Test-only: forget the in-memory copy. */
