@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, AppState, Linking } from 'react-native';
+import { AccessibilityInfo, View, Text, TouchableOpacity, StyleSheet, Alert, AppState, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -12,7 +12,7 @@ import { newRecoveryFlowId, sendRecoveryEvent, RecoveryReason } from '../service
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Toast } from '../components/Toast';
 import { StateScreen } from '../components/StateScreen';
-import { BarcodeRecoveryState } from '../components/BarcodeRecoveryState';
+import { RecoveryNotice, RECOVERY_MAX_FONT_SCALE, RECOVERY_NOTICE_COPY } from '../components/RecoveryNotice';
 import { Icon, Reticle } from '../components/Icon';
 import { AnalysisResult, FOOD_BARCODE_TYPES, isRetakeReason, RetakeReason } from '../constants/verdicts';
 import { theme } from '../constants/theme';
@@ -21,8 +21,8 @@ import { sans, mono } from '../constants/fonts';
 type SystemState = 'offline' | 'error' | null;
 
 // Barcode-to-photo recovery (plans/barcode-recovery-2026-09-05.md). One flow
-// per barcode dead end: `prompt` is the neutral "Product not found" / "Not
-// enough information" state, `capture` is the photo-only camera it leads to.
+// per barcode dead end. It opens straight into the photo-only camera, with a
+// neutral notice ("Product not found" / "No ingredients on file") over it.
 // Everything here is transient — in memory for the life of this screen, never
 // persisted, never sent except as the content-free funnel beacons (`id` +
 // `reason` + stage). `barcode` is kept only so an explicit exit can suppress
@@ -32,7 +32,6 @@ interface RecoveryFlow {
   reason: RecoveryReason;
   barcode: string;
   productName: string | null;
-  phase: 'prompt' | 'capture';
 }
 
 // Retake state (plans/retake-state-2026-10-11.md, decision 009). The server
@@ -53,14 +52,14 @@ interface RetakeState {
 
 // When a flow ends — explicit exit, or a photo result — the same barcode is
 // usually still in frame. Ignore that one code silently (no toast, no lookup,
-// no new flow) for a bounded window so the prompt can't reopen from the frame
+// no new flow) for a bounded window so the flow can't reopen from the frame
 // the user just left, and hold the scanner off for a beat after an exit.
 // Different codes work after the re-arm; the same code is retryable after
 // the TTL. In memory only.
 const SCANNER_REARM_MS = 2000;
 const DISMISSED_CODE_TTL_MS = 60000;
 // A barcode the server just said it doesn't have won't be there a moment
-// later — a cached miss reopens the recovery prompt without a lookup. With
+// later — a cached miss reopens the recovery flow without a lookup. With
 // equal TTLs the dismissal window normally outlasts this cache; it is the
 // backstop for any path that ends a flow without dismissing the code.
 const RECENT_MISS_TTL_MS = 60000;
@@ -73,6 +72,10 @@ const RECOVERY_CAPTURE_COPY = {
   guidance: 'Include the ingredient list and allergen statement, then tap the capture button.',
   exit: 'Scan another product',
 };
+
+// iOS moves VoiceOver focus when the camera replaces the spinner, and that can
+// swallow an announcement made in the same tick, so the notice waits for it.
+const NOTICE_ANNOUNCE_DELAY_MS = 350;
 
 // How long the native camera session gets to settle before a torch transition
 // is trusted to reach the LED (see the torch-application effect).
@@ -349,9 +352,9 @@ export default function CameraScreen() {
     return () => sub.remove();
   }, [abandonScan, getPermission]);
 
-  const cameraMounted = !!permission?.granted && !isAnalyzing && !systemState && !retake && recovery?.phase !== 'prompt';
+  const cameraMounted = !!permission?.granted && !isAnalyzing && !systemState && !retake;
 
-  // The camera unmounts whenever the spinner, recovery prompt, retake screen, or a system state replaces it —
+  // The camera unmounts whenever the spinner, retake screen, or a system state replaces it —
   // reset the ready gate so the torch is re-applied as a false→true prop
   // transition on the remounted live camera (the manual-toggle path) instead
   // of being pre-set at mount, which expo-camera has fumbled on iOS.
@@ -420,13 +423,7 @@ export default function CameraScreen() {
   const beginRecovery = useCallback((reason: RecoveryReason, barcode: string, productName: string | null) => {
     if (recoveryRef.current) return;
     setOcrError(null);
-    setRecoveryFlow({ id: newRecoveryFlowId(), reason, barcode, productName, phase: 'prompt' });
-  }, [setRecoveryFlow]);
-
-  const startRecoveryCapture = useCallback(() => {
-    const flow = recoveryRef.current;
-    if (!flow) return;
-    setRecoveryFlow({ ...flow, phase: 'capture' });
+    setRecoveryFlow({ id: newRecoveryFlowId(), reason, barcode, productName });
   }, [setRecoveryFlow]);
 
   const suppressCode = useCallback((barcode: string) => {
@@ -458,12 +455,23 @@ export default function CameraScreen() {
     router.push('/recents');
   }, [exitRecovery, router]);
 
-  // `shown` fires when the prompt is actually on screen — not when the
-  // response arrived — once per flow (the service dedupes remounts).
-  const promptVisible = isFocused && !isAnalyzing && !systemState && !retake && recovery?.phase === 'prompt';
+  // `shown` fires when the notice is actually on screen — not when the
+  // response arrived — once per flow (the service dedupes remounts). The
+  // camera looks much like the one the barcode was scanned with, so VoiceOver
+  // is told why it's back, once per flow too.
+  const noticeVisible = isFocused && cameraMounted && !!recovery;
+  const announcedFlowRef = useRef<string | null>(null);
   useEffect(() => {
-    if (promptVisible && recovery) sendRecoveryEvent(recovery.id, recovery.reason, 'shown');
-  }, [promptVisible, recovery]);
+    if (!noticeVisible || !recovery) return;
+    sendRecoveryEvent(recovery.id, recovery.reason, 'shown');
+    if (announcedFlowRef.current === recovery.id) return;
+    const { title, body } = RECOVERY_NOTICE_COPY[recovery.reason];
+    const timer = setTimeout(() => {
+      announcedFlowRef.current = recovery.id;
+      AccessibilityInfo.announceForAccessibility(`${title}. ${body} ${RECOVERY_CAPTURE_COPY.title}.`);
+    }, NOTICE_ANNOUNCE_DELAY_MS);
+    return () => clearTimeout(timer); // left before it spoke: say nothing
+  }, [noticeVisible, recovery]);
 
   // Commit a result: count, history, push — the one place a response becomes
   // a verdict the user saw. Shared by navigateToResult (the normal path, which
@@ -531,7 +539,7 @@ export default function CameraScreen() {
     // and the retake screen is done. Clearing the flow here means Back lands
     // on normal capture and the next product can't inherit this flow's
     // telemetry. The answered product is still in the user's hand — suppress
-    // its code like a dismissal, or Back would re-open the prompt (and, for
+    // its code like a dismissal, or Back would re-open the flow (and, for
     // missing_context, re-run the lookup) for a question the photo answered.
     if (flow) {
       suppressCode(flow.barcode);
@@ -697,7 +705,7 @@ export default function CameraScreen() {
     if (!barcodeData) return;
 
     // The code the user just explicitly walked away from: silence, not a
-    // reopened prompt. Checked before the miss cache so a dismissed cached
+    // reopened flow. Checked before the miss cache so a dismissed cached
     // miss can't resurrect the state.
     if (dismissedCodes.current.has(barcodeData)) return;
 
@@ -743,7 +751,7 @@ export default function CameraScreen() {
       await navigateToResult(result, controller);
     } catch (error) {
       // A 404 whose body read raced a Cancel/background still surfaces as
-      // not_found — it must not open the prompt over what the user did next.
+      // not_found — it must not open recovery over what the user did next.
       if (abortControllerRef.current !== controller || controller.signal.aborted) return;
       if (error instanceof APIError && error.type === 'not_found') {
         recentNotFound.current.add(barcodeData);
@@ -937,20 +945,6 @@ export default function CameraScreen() {
     );
   }
 
-  // Barcode dead end → persistent neutral recovery state (never a toast, never
-  // a verdict). Nothing is saved or counted here: no analysis was delivered.
-  if (recovery?.phase === 'prompt') {
-    return (
-      <BarcodeRecoveryState
-        reason={recovery.reason}
-        productName={recovery.productName}
-        barcode={recovery.barcode}
-        onPrimary={startRecoveryCapture}
-        onSecondary={exitRecovery}
-      />
-    );
-  }
-
   // Camera permission gate → designed system-state screen.
   // App Review (5.1.1(iv), 2026-09-07) rejected "Enable camera" as steering the
   // user toward granting: the button before a system permission prompt must be
@@ -977,7 +971,6 @@ export default function CameraScreen() {
     );
   }
 
-  const photoOnly = recovery?.phase === 'capture';
   // Barcode detection is off for the whole recovery flow (including retries)
   // and whenever this screen isn't the focused route. The handler guards on
   // the same facts via refs — see handleBarcodeScanned.
@@ -1059,8 +1052,8 @@ export default function CameraScreen() {
         onBarcodeScanned={scannerActive ? handleBarcodeScanned : undefined}
       />
 
-      {photoOnly ? (
-        /* Photo-only recovery capture (state C): a stacked column — top bar /
+      {recovery ? (
+        /* Photo-only recovery capture: a stacked column — top bar / notice /
            viewfinder / instruction / controls — so large text pushes the
            layout instead of colliding with the shutter. */
         <View
@@ -1080,21 +1073,24 @@ export default function CameraScreen() {
               accessibilityHint="Leaves photo-only mode and turns barcode scanning back on"
             >
               <Icon name="close" size={17} color="#fff" stroke={2.1} />
-              <Text style={styles.exitPillText}>{RECOVERY_CAPTURE_COPY.exit}</Text>
+              <Text style={styles.exitPillText} maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>{RECOVERY_CAPTURE_COPY.exit}</Text>
             </TouchableOpacity>
             {torchButton(false)}
           </View>
+          {/* Barcode dead end: never a toast, never a verdict. Nothing is
+              saved or counted — no analysis was delivered. */}
+          <RecoveryNotice reason={recovery.reason} productName={recovery.productName} />
           <View style={styles.recoveryViewfinderWrap}>
             <View style={styles.recoveryViewfinder}>
               <Corners />
             </View>
           </View>
           <View style={styles.recoveryInstruction}>
-            <Text style={styles.recoveryEyebrow}>{RECOVERY_CAPTURE_COPY.eyebrow}</Text>
-            <Text style={styles.recoveryTitle} accessibilityRole="header">
+            <Text style={styles.recoveryEyebrow} maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>{RECOVERY_CAPTURE_COPY.eyebrow}</Text>
+            <Text style={styles.recoveryTitle} accessibilityRole="header" maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>
               {RECOVERY_CAPTURE_COPY.title}
             </Text>
-            <Text style={styles.recoveryGuidance}>{RECOVERY_CAPTURE_COPY.guidance}</Text>
+            <Text style={styles.recoveryGuidance} maxFontSizeMultiplier={RECOVERY_MAX_FONT_SCALE}>{RECOVERY_CAPTURE_COPY.guidance}</Text>
           </View>
           <View style={styles.controlsRow}>
             {bottomControls('Capture photo of the ingredient label', 'Takes a photo of the label to scan for gluten')}
