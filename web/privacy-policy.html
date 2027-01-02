@@ -106,7 +106,7 @@
     <main class="main">
       <div class="privacy-content">
         <h2>Privacy Policy</h2>
-        <p class="effective-date">Effective Date: December 6, 2026</p>
+        <p class="effective-date">Effective Date: December 23, 2026</p>
 
         <div class="highlight-box">
           <p><strong>The short version:</strong> GlutenOrNot is designed with privacy first. We don't collect personal data, don't require accounts, and don't store your photos. Your scan history stays on your device.</p>
@@ -121,7 +121,7 @@
         <p>We want to be clear about what we don't collect:</p>
         <ul>
           <li>No user accounts, emails, or personal identifiers</li>
-          <li>No device IDs or advertising identifiers</li>
+          <li>No device IDs or advertising identifiers — the weekly random identifier described under Anonymous Analytics is not one: it is not derived from your device and is replaced every week</li>
           <li>No precise location — we never access GPS; anonymous analytics include only an approximate region derived from your IP address (see below)</li>
           <li>No advertising or cross-site tracking of any kind</li>
           <li>No record of what you scanned on our servers — ingredient text and images are discarded after processing. The exception is barcode numbers: one that no product database recognizes is written to our server logs so we can see which products are missing, and any barcode can appear in our hosting provider's logs of the lookups we make</li>
@@ -133,13 +133,14 @@
         <p>When a barcode lookup comes up empty — the product isn't in our databases, or the database record has no ingredient information — the iOS app offers to photograph the ingredient label instead. To learn whether that offer helps, we record a few additional small, anonymous events for that one attempt: which step you reached (the offer was shown, a photo was started, a result was shown, or you left), why the lookup came up empty, whether a photo came from the camera or your photo library, and, if a result was shown, whether it was a label or a menu and its verdict and confidence. These steps are tied together by a temporary random identifier that exists only for that one attempt: it is created on your device, is not derived from the barcode or your device, is not stored with your recent scans, and is never reused. As with every other event, they contain no barcode, no product name, no ingredient text, and no photo.</p>
         <p>When the fast first check on a barcode scan (see TypeSafe under Third-Party Services) gives a clear answer, Claude still analyzes the same product so we can compare the two. We record one more small, anonymous event for that comparison: the two verdicts, the kind of reason Claude gave for a caution, which of the two you were shown, and whether they agreed, with the same platform, app-version and approximate-region fields as every other event. Like the others, it contains no barcode, no product name and no ingredient text.</p>
         <p>When the app hands iOS a request to show the App Store rating sheet, or you tap the link to write a review, we record a small anonymous event saying which of those two things happened, carrying the same platform, app-version and approximate-region fields as every other event and nothing more. The rating or review itself goes to Apple's App Store, not to us; our analytics never contain it, and this event is not linked to any rating or review you leave there.</p>
+        <p>To learn whether people come back to the app, the iOS app (version 1.5.3 and later) sends two more values with each scan event: a random identifier that the app creates on your device and replaces with a new one every week, and the week in which that copy of the app made its first scan (or simply "before" if you were already using the app when this was added). Together they let us count how many copies of the app were used in a week and how many of a week's new ones were used again the week after. The identifier is not derived from your device, your IP address or anything you scan, and because it changes every week it cannot be used to follow one copy of the app from one week to the next. Uninstalling the app erases both values. As with every other event, nothing about what you scanned is attached to them.</p>
 
         <h3>Information Stored Locally on Your Device</h3>
-        <p>The app stores a small amount of data on your device: a simple scan counter (how many labels you've scanned), a flag remembering whether we've asked you to rate the app, and, in the iOS app, your recent scan results (the verdict and analysis for your last 50 scans, so you can look them up again — never the photos themselves). This data:</p>
+        <p>The app stores a small amount of data on your device: a simple scan counter (how many labels you've scanned), a flag remembering whether we've asked you to rate the app, and, in the iOS app, the weekly random identifier and first-scan week described under Anonymous Analytics, and your recent scan results (the verdict and analysis for your last 50 scans, so you can look them up again — never the photos themselves). This data:</p>
         <ul>
-          <li>Never leaves your device</li>
+          <li>Never leaves your device, except the weekly random identifier and first-scan week, which are sent with the anonymous analytics events as described above</li>
           <li>Is not linked to any personal information</li>
-          <li>Can be cleared in the app (Recents → Clear) or by uninstalling the app or clearing app data</li>
+          <li>Can be cleared by uninstalling the app or clearing app data; your recent scan results can also be cleared in the app (Recents → Clear)</li>
         </ul>
 
         <h3>Information Processed (But Not Stored)</h3>
@@ -180,7 +181,7 @@
         <p>For barcode scans of products found in Open Food Facts, we may use TypeSafe's Jev model for a fast first check of the ingredient list. Only the ingredient text from the product database is sent to TypeSafe, from our server — never the product name, the barcode, a photo, your IP address, or any personal information. For more information, see <a href="https://typesafe.ai/legal/privacy-policy" target="_blank" rel="noopener">TypeSafe's privacy policy</a>.</p>
 
         <h3>PostHog (Analytics)</h3>
-        <p>We use PostHog to process the anonymous analytics events described above — the per-scan event (verdict, scan type, outcome, confidence, analysis engine, route and speed, platform, detected language, technical quality measurements, whether a retake was recommended and whether a scan was one, approximate region), the comparison event recorded when the fast first check on a barcode scan gives an answer (the two verdicts, the kind of reason Claude gave for a caution, which one you were shown, whether they agreed), the few per-attempt events recorded when a barcode lookup comes up empty (step reached, reason, temporary random identifier), and the event recorded when the app hands iOS a rating-sheet request or you tap the write-a-review link (which of the two happened, nothing more) — none of which contain ingredient text, product names, photos, or personal identifiers. For more information, see <a href="https://posthog.com/privacy" target="_blank" rel="noopener">PostHog's privacy policy</a>.</p>
+        <p>We use PostHog to process the anonymous analytics events described above — the per-scan event (verdict, scan type, outcome, confidence, analysis engine, route and speed, platform, detected language, technical quality measurements, whether a retake was recommended and whether a scan was one, approximate region, and, from the iOS app, the weekly random identifier and first-scan week), the comparison event recorded when the fast first check on a barcode scan gives an answer (the two verdicts, the kind of reason Claude gave for a caution, which one you were shown, whether they agreed), the few per-attempt events recorded when a barcode lookup comes up empty (step reached, reason, temporary random identifier), and the event recorded when the app hands iOS a rating-sheet request or you tap the write-a-review link (which of the two happened, nothing more) — none of which contain ingredient text, product names, photos, or personal identifiers. For more information, see <a href="https://posthog.com/privacy" target="_blank" rel="noopener">PostHog's privacy policy</a>.</p>
 
         <h3>Sentry (Mobile App Only)</h3>
         <p>Our iOS app uses Sentry for crash reporting. If the app hits an error, technical details are sent to Sentry so we can fix the bug — device model, OS version, the error message, and a screenshot of the app at the moment of the error. For more information, see <a href="https://sentry.io/privacy/" target="_blank" rel="noopener">Sentry's privacy policy</a>.</p>
@@ -193,7 +194,7 @@
 
         <h2>Data Retention</h2>
         <p>We do not retain your data, apart from the server logs and crash reports described above. Images are processed in real-time and immediately discarded. We have no database of user scans or personal information.</p>
-        <p>On your device, the only data that persists is what's listed under Information Stored Locally on Your Device above, and none of it is ever transmitted to us. On our side, the only records are the anonymous analytics events, the server logs, and the crash reports described above.</p>
+        <p>On your device, the only data that persists is what's listed under Information Stored Locally on Your Device above, and none of it is ever transmitted to us apart from the weekly random identifier and first-scan week described under Anonymous Analytics. On our side, the only records are the anonymous analytics events, the server logs, and the crash reports described above.</p>
 
         <h2>Data Security</h2>
         <p>All data transmitted between your device and our servers is encrypted using HTTPS. We do not store sensitive data, which minimizes security risks.</p>
@@ -202,7 +203,7 @@
         <p>GlutenOrNot is not directed at children under 13 years of age. We do not knowingly collect personal information from children. Since we don't collect personal information from any users, this naturally extends to children as well.</p>
 
         <h2>Your Rights</h2>
-        <p>Since we don't collect or store personal data, there is no personal information for us to access, correct, or delete. Your scan counter and recent scan results are stored locally on your device and can be cleared in the app (Recents → Clear) or by uninstalling the app or clearing app data.</p>
+        <p>Since we don't collect or store personal data, there is no personal information for us to access, correct, or delete. Your scan counter, recent scan results, and the weekly random identifier and first-scan week are stored locally on your device and can be cleared by uninstalling the app or clearing app data; recent scan results can also be cleared in the app (Recents → Clear). The weekly identifier is replaced every week, so an analytics event cannot be traced back to you or to your device, even by us.</p>
 
         <h2>Changes to This Policy</h2>
         <p>We may update this Privacy Policy from time to time. If we make material changes, we will update the "Effective Date" at the top of this page. We encourage you to review this policy periodically.</p>

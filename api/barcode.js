@@ -20,7 +20,7 @@ import {
   _setRateLimitMap,
   _getRateLimitMap,
 } from './_utils.js';
-import { trackScan, trackScanFailure, trackEngineAudit, runAfterResponse, normalizeClient, normalizeAppVersion } from './_analytics.js';
+import { trackScan, trackScanFailure, trackEngineAudit, runAfterResponse, normalizeClient, normalizeAppVersion, readCohort } from './_analytics.js';
 import { JEV_MODEL, SOURCE_AT, CLEAR_BELOW, LIST_OK_AT, JEV_SOURCES, JEV_DANGER, jevMode, askJev } from './_jev.js';
 
 const OPEN_FOOD_FACTS_API = 'https://world.openfoodfacts.org/api/v2/product';
@@ -163,11 +163,13 @@ export default async function handler(req, res) {
   const platform = normalizeClient(req.headers['x-client']);
   const appVersion = normalizeAppVersion(req.headers['x-client-version']);
   const geo = getClientGeo(req);
+  // Return visits: the weekly token and first-scan week, on scan events only.
+  const cohort = readCohort(req.headers);
   const rateLimitResult = checkRateLimit(clientIP);
 
   if (!rateLimitResult.allowed) {
     res.setHeader('Retry-After', Math.ceil(rateLimitResult.resetIn / 1000));
-    await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'barcode', reason: 'rate_limited', ...geo });
+    await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'barcode', reason: 'rate_limited', ...cohort, ...geo });
     return res.status(429).json({
       error: 'Rate limit exceeded',
       message: `You've reached today's scan limit (${RATE_LIMIT}). Resets in ${formatTimeRemaining(rateLimitResult.resetIn)}.`
@@ -205,7 +207,7 @@ export default async function handler(req, res) {
       // Ephemeral Vercel-log breadcrumb only — the barcode must NOT go to
       // PostHog (privacy policy: "no record of what you scanned").
       console.log('barcode_not_found', cleanBarcode);
-      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'barcode', reason: 'not_found', ...geo });
+      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'barcode', reason: 'not_found', ...cohort, ...geo });
       return res.status(404).json({
         error: 'Product not found',
         message: "Product not found in our database. Try scanning the ingredient label instead."
@@ -243,6 +245,7 @@ export default async function handler(req, res) {
         dataSource: product.source,
         lookupMs,
         totalMs: Date.now() - startedAt,
+        ...cohort,
         ...geo,
       });
       return res.status(200).json({
@@ -288,6 +291,7 @@ export default async function handler(req, res) {
       dataSource: product.source,
       lookupMs,
       ...jevFields,
+      ...cohort,
       ...geo,
     };
     const audit = (served, c) => trackEngineAudit({
@@ -366,12 +370,12 @@ export default async function handler(req, res) {
 
     if (error.name === 'ClaudeError') {
       console.error('Claude analysis failed:', describeClaudeError(error));
-      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'barcode', reason: 'claude_error', ...geo });
+      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'barcode', reason: 'claude_error', ...cohort, ...geo });
       const { status, body } = claudeErrorResponse(error);
       return res.status(status).json(body);
     }
 
-    await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'barcode', reason: 'server_error', ...geo });
+    await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'barcode', reason: 'server_error', ...cohort, ...geo });
     return res.status(500).json({
       error: 'Internal server error',
       message: 'Something went wrong. Please try again.'

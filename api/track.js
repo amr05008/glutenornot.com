@@ -22,7 +22,7 @@
  * four-value allowlist as /api/analyze and dropped if invalid.
  */
 import { getClientIP, getClientGeo } from './_utils.js';
-import { trackScanFailure, normalizeClient, normalizeAppVersion, normalizeRetakeAfter } from './_analytics.js';
+import { trackScanFailure, normalizeClient, normalizeAppVersion, normalizeRetakeAfter, readCohort } from './_analytics.js';
 
 const CLIENT_REASONS = new Set(['timeout', 'network', 'cancelled', 'interrupted']);
 const METHODS = new Set(['ocr', 'barcode']);
@@ -88,6 +88,8 @@ export default async function handler(req, res) {
     reason,
     ...(elapsedMs != null ? { elapsedMs } : {}),
     ...(retakeAfter ? { retakeAfter } : {}),
+    // Return visits: a failed attempt is still a visit (both values or neither).
+    ...readCohort(req.headers),
     ...getClientGeo(req),
   });
 

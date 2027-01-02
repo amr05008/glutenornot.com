@@ -47,16 +47,78 @@ function normalizeRetakeAfter(raw) {
   return typeof raw === 'string' && RETAKE_REASONS.includes(raw) ? raw : null;
 }
 
+// Return visits (plans/return-visits-2026-12-23.md): the iOS app sends two
+// values with each scan request so a week's active installs, and how many of
+// a week's new installs come back, are countable without a device or install
+// id. `X-Week-Id` is a random v4 UUID the app replaces every Monday (UTC);
+// `X-First-Week` is the Monday of the week the install first scanned, or
+// `before` for an install that already had scans when it updated. Neither is
+// derived from the device or from anything scanned, and the token cannot
+// follow an install from one week to the next.
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+// No install can have first scanned with this feature before the week it was
+// written in.
+const FIRST_WEEK_FLOOR = '2026-12-21';
+const FIRST_WEEK_BEFORE = 'before';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Validate a client-supplied `X-Week-Id`. Untrusted input that lands in a
+ * PostHog property: anything but a lowercase v4 UUID is dropped. Pure.
+ */
+function normalizeWeekId(raw) {
+  return typeof raw === 'string' && UUID_V4.test(raw) ? raw : null;
+}
+
+/**
+ * Validate a client-supplied `X-First-Week`: `before`, or a real Monday
+ * (UTC, `YYYY-MM-DD`) from the floor up to the current week. A day of slack
+ * covers a phone whose clock crosses the week boundary ahead of the server's.
+ * Anything else is dropped, never bucketed. Pure given `now`.
+ */
+function normalizeFirstWeek(raw, now = Date.now()) {
+  if (raw === FIRST_WEEK_BEFORE) return raw;
+  if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const t = Date.parse(`${raw}T00:00:00Z`);
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t);
+  // Date.parse rolls "2027-02-30" forward; the round trip rejects it.
+  if (d.toISOString().slice(0, 10) !== raw || d.getUTCDay() !== 1) return null;
+  if (raw < FIRST_WEEK_FLOOR || t > now + DAY_MS) return null;
+  return raw;
+}
+
+/**
+ * Read both return-visit values off a request's headers. Both or neither: a
+ * token without its cohort, or a cohort without a token, can't be counted, so
+ * a request with one bad value records nothing. Spread the result into
+ * trackScan / trackScanFailure. Pure given `now`.
+ */
+function readCohort(headers, now = Date.now()) {
+  const weekId = normalizeWeekId(headers?.['x-week-id']);
+  const firstWeek = normalizeFirstWeek(headers?.['x-first-week'], now);
+  return weekId && firstWeek ? { weekId, firstWeek } : {};
+}
+
 // `confidence` is written by the model, so only the three known values may reach
 // an event: free text there could carry the product name.
 const CONFIDENCE_LEVELS = ['high', 'medium', 'low'];
+
+// Return visits: both values or neither (see readCohort). Only `scan` and
+// `scan_failed` carry them — activity means a scan attempt.
+function addCohort(props, weekId, firstWeek) {
+  if (weekId == null || firstWeek == null) return;
+  props.week_id = weekId;
+  props.first_week = firstWeek;
+}
 
 /**
  * Build the PostHog event properties for a scan, omitting absent optional fields.
  * Pure — no I/O.
  */
-function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSource, platform, appVersion, model, claudeVia, claudeSpeed, country, region, city, confidence, hadIngredientData, gfLabelPresent, imageKb, ocrChars, gfClaimPresent, listGate, cautionReason, retakeReason, retakeAfter, retakeWithheld, listHeadingWord, ocrMs, claudeMs, totalMs, engine, jevOutcome, jevVia, jevMs, lookupMs } = {}) {
+function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSource, platform, appVersion, model, claudeVia, claudeSpeed, country, region, city, confidence, hadIngredientData, gfLabelPresent, imageKb, ocrChars, gfClaimPresent, listGate, cautionReason, retakeReason, retakeAfter, retakeWithheld, listHeadingWord, ocrMs, claudeMs, totalMs, engine, jevOutcome, jevVia, jevMs, lookupMs, weekId, firstWeek } = {}) {
   const props = { method, verdict };
+  addCohort(props, weekId, firstWeek);
   if (mode != null) props.mode = mode;
   if (detectedLanguage != null) props.detected_language = detectedLanguage;
   if (dataSource != null) props.data_source = dataSource;
@@ -167,8 +229,9 @@ function buildScanProperties({ method, mode, verdict, detectedLanguage, dataSour
  * request).
  * Pure — no I/O.
  */
-function buildScanFailureProperties({ method, reason, platform, appVersion, country, region, city, imageKb, ocrChars, elapsedMs, ocrMs, retakeAfter } = {}) {
+function buildScanFailureProperties({ method, reason, platform, appVersion, country, region, city, imageKb, ocrChars, elapsedMs, ocrMs, retakeAfter, weekId, firstWeek } = {}) {
   const props = { method, reason };
+  addCohort(props, weekId, firstWeek);
   if (platform != null) props.platform = platform;
   if (appVersion != null) props.app_version = appVersion;
   // OCR path only: capture metrics (counts, never content). NB: ocr_chars is 0
@@ -344,6 +407,8 @@ function anonId(ip) {
  * @param {'settled_safe'|'settled_unsafe'|'fell_through'|'timeout'|'error'|'skipped'} [input.jevOutcome] Barcode path, JEV_MODE ≠ off
  * @param {string} [input.jevVia]           Barcode path, JEV_MODE ≠ off: the fast-path rule branch or gate
  * @param {number} [input.jevMs]            Barcode path, JEV_MODE ≠ off: Jev round-trip in ms, when asked
+ * @param {string} [input.weekId]           return visits: the client's weekly random token (readCohort)
+ * @param {string} [input.firstWeek]        return visits: Monday of the install's first-scan week, or `before`
  */
 async function trackScan({ ip, ...fields } = {}) {
   return captureEvent(SCAN_EVENT, ip, buildScanProperties(fields));
@@ -510,6 +575,10 @@ export {
   normalizeAppVersion,
   RETAKE_REASONS,
   normalizeRetakeAfter,
+  FIRST_WEEK_FLOOR,
+  normalizeWeekId,
+  normalizeFirstWeek,
+  readCohort,
   trackScan,
   trackScanFailure,
   trackBarcodeRecovery,

@@ -36,6 +36,10 @@ import {
   REVIEW_PROMPT_EVENT,
   RETAKE_REASONS,
   normalizeRetakeAfter,
+  FIRST_WEEK_FLOOR,
+  normalizeWeekId,
+  normalizeFirstWeek,
+  readCohort,
 } from '../../../api/_analytics.js';
 
 describe('SCAN_EVENT', () => {
@@ -255,6 +259,70 @@ describe('buildScanFailureProperties (retake_after — decision 009)', () => {
   it('records retake_after when given and omits it otherwise', () => {
     expect(buildScanFailureProperties({ method: 'ocr', reason: 'cancelled', retakeAfter: 'unclear' })).toMatchObject({ retake_after: 'unclear' });
     expect(buildScanFailureProperties({ method: 'ocr', reason: 'cancelled' })).not.toHaveProperty('retake_after');
+  });
+});
+
+describe('return visits (plans/return-visits-2026-12-23.md)', () => {
+  const WEEK_ID = '3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b';
+  // Wednesday 2027-01-13: its week starts Monday 2027-01-11.
+  const NOW = Date.parse('2027-01-13T12:00:00Z');
+
+  it('accepts only a lowercase v4 UUID as the weekly token', () => {
+    expect(normalizeWeekId(WEEK_ID)).toBe(WEEK_ID);
+    for (const v of [undefined, null, '', 7, {}, WEEK_ID.toUpperCase(), WEEK_ID + 'x', '3f2b8c1e-9a4d-1e6f-8b1a-2c3d4e5f6a7b', 'a'.repeat(300)]) {
+      expect(normalizeWeekId(v)).toBeNull();
+    }
+  });
+
+  it('accepts `before` and a Monday from the floor up to the current week', () => {
+    expect(normalizeFirstWeek('before', NOW)).toBe('before');
+    expect(normalizeFirstWeek(FIRST_WEEK_FLOOR, NOW)).toBe(FIRST_WEEK_FLOOR);
+    expect(normalizeFirstWeek('2027-01-04', NOW)).toBe('2027-01-04');
+    expect(normalizeFirstWeek('2027-01-11', NOW)).toBe('2027-01-11');
+  });
+
+  it('drops a non-Monday, a future week, a week under the floor, and junk', () => {
+    for (const v of ['2027-01-12', '2027-01-18', '2026-12-14', '2027-02-30', '2027-1-11', '2027-01-11T00:00:00Z', 'Before', '', 7, null, undefined, {}]) {
+      expect(normalizeFirstWeek(v, NOW)).toBeNull();
+    }
+  });
+
+  it('allows a day of clock slack at the week boundary, no more', () => {
+    const sunday = Date.parse('2027-01-17T12:00:00Z');
+    expect(normalizeFirstWeek('2027-01-18', sunday)).toBe('2027-01-18');
+    expect(normalizeFirstWeek('2027-01-18', sunday - 24 * 60 * 60 * 1000)).toBeNull();
+  });
+
+  it('reads both values off the headers, or neither', () => {
+    expect(readCohort({ 'x-week-id': WEEK_ID, 'x-first-week': 'before' }, NOW)).toEqual({ weekId: WEEK_ID, firstWeek: 'before' });
+    expect(readCohort({ 'x-week-id': WEEK_ID }, NOW)).toEqual({});
+    expect(readCohort({ 'x-first-week': '2027-01-11' }, NOW)).toEqual({});
+    expect(readCohort({ 'x-week-id': 'nope', 'x-first-week': '2027-01-11' }, NOW)).toEqual({});
+    expect(readCohort({}, NOW)).toEqual({});
+    expect(readCohort(undefined, NOW)).toEqual({});
+  });
+
+  it('puts week_id and first_week on scan and scan_failed, both or neither', () => {
+    const cohort = { weekId: WEEK_ID, firstWeek: '2027-01-11' };
+    expect(buildScanProperties({ method: 'ocr', verdict: 'safe', ...cohort })).toMatchObject({ week_id: WEEK_ID, first_week: '2027-01-11' });
+    expect(buildScanFailureProperties({ method: 'ocr', reason: 'timeout', ...cohort })).toMatchObject({ week_id: WEEK_ID, first_week: '2027-01-11' });
+    for (const partial of [{}, { weekId: WEEK_ID }, { firstWeek: 'before' }]) {
+      const props = buildScanProperties({ method: 'ocr', verdict: 'safe', ...partial });
+      expect(props).not.toHaveProperty('week_id');
+      expect(props).not.toHaveProperty('first_week');
+    }
+  });
+
+  it('never reaches the recovery, review or audit events', () => {
+    const cohort = { weekId: WEEK_ID, firstWeek: 'before' };
+    for (const props of [
+      buildRecoveryProperties({ flowId: 'f', reason: 'not_found', stage: 'shown', ...cohort }),
+      buildReviewPromptProperties({ stage: 'requested', ...cohort }),
+      buildEngineAuditProperties({ mode: 'full', jevVerdict: 'safe', claudeVerdict: 'safe', served: 'jev', ...cohort }),
+    ]) {
+      expect(props).not.toHaveProperty('week_id');
+      expect(props).not.toHaveProperty('first_week');
+    }
   });
 });
 
