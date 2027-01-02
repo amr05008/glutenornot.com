@@ -22,9 +22,10 @@
  *   - vitest watch mode is refused outright.
  *
  * Decision 006 (2026-09-23) added a third runner (calibration.live.test.js,
- * both paths): a FULL run of all three is 346 calls. On Opus 5.5 in fast mode
- * (decision 010) that's ≈ $6.20 with the prompt cached (≈ $30 if every call
- * wrote the cache); the single-sample default is 91 calls, ≈ $1.80.
+ * both paths): with the real French and Canadian labels it also runs (2027-01-01), a
+ * FULL run of all three is 415 calls. On Opus 5.5 in fast mode (decision 010)
+ * that's ≈ $7.50 with the prompt cached (≈ $35 if every call wrote the
+ * cache); the single-sample default is 111 calls, ≈ $2.25.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

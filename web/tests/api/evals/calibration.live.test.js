@@ -10,6 +10,7 @@ import { describe, it, beforeAll, afterAll } from 'vitest';
 import { analyzeWithClaude as analyzeOcr } from '../../../../api/analyze.js';
 import { analyzeWithClaude as analyzeBarcode, buildIngredientContext } from '../../../../api/barcode.js';
 import { CALIBRATION_CASES, BARCODE_CALIBRATION_CASES } from './calibration-cases.js';
+import { REAL_LABEL_CASES } from './real-label-cases.js';
 import { guardLiveRun, sampleRuns, LIVE_EVAL_STATE_DIR } from './guard.js';
 import { sampleServed, servedAsConfigured, servedLabel, warmUp, startRow } from './assertions.js';
 
@@ -72,4 +73,5 @@ function runner({ key, label, cases, analyze }) {
 }
 
 runner({ key: 'calibration-ocr', label: 'calibration: photo path', cases: CALIBRATION_CASES, analyze: (c, served) => analyzeOcr(c.ocrText, served) });
+runner({ key: 'real-labels', label: 'real French and Canadian labels', cases: REAL_LABEL_CASES, analyze: (c, served) => analyzeOcr(c.ocrText, served) });
 runner({ key: 'calibration-barcode', label: 'calibration: barcode path', cases: BARCODE_CALIBRATION_CASES, analyze: (c, served) => analyzeBarcode(buildIngredientContext(c.product), served) });

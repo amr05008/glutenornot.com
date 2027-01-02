@@ -19,7 +19,7 @@
  *
  * Direct Anthropic calls only: no PostHog event, no scan-quota consumption.
  * FULL: 27 cases → 11 × 2 + 16 × 5 = 102 calls + 1 cache warm-up; with the
- * barcode and calibration runners (decision 006) that is 346 calls, ≈ $6.20
+ * barcode and calibration runners (decision 006) that is 415 calls, ≈ $7.50
  * on Opus 5.5 in fast mode with the prompt cached (decision 010). Every
  * sample must have been answered by the direct route at the configured
  * speed (`servedAsConfigured`, assertions.js). The

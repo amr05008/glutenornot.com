@@ -1,0 +1,265 @@
+{
+  "_about": "Real Google Cloud Vision reads of French and bilingual Canadian packs, photographed by Open Food Facts contributors: packaging text, never user scans. Every photo was looked at; `complete` says whether the ingredient list is whole in it. `expect` is what the ingredient-list gate (decision 005) returns TODAY: a `complete: true` case with a non-null `expect` is a whole label the gate holds at caution by mistake (issue #58). `verdict`/`reason`, where set, is what Claude should say about the text before the gate (evals/real-label-cases.js). Vision read the full-size photo when it was uploaded, not the 1024px JPEG the app sends, so a read of the same pack today can differ. Collected 2027-01-01 with scripts/collect-label-ocr.mjs's method.",
+  "_license": "Text from the Open Food Facts images dataset (https://registry.opendata.aws/openfoodfacts-images), © Open Food Facts contributors, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/). This file stays under that licence, not the repo's MIT licence. A case's photo: https://openfoodfacts-images.s3.eu-west-3.amazonaws.com/data/<source>.jpg",
+  "cases": [
+    {
+      "id": "ca-salami",
+      "source": "006/008/505/2806/3",
+      "capture": "\"Ingredients Pork, Salt,\" — the pack prints the heading in bold with no colon, in both languages",
+      "complete": true,
+      "expect": "no_heading",
+      "verdict": "caution",
+      "reason": "undeclared_source",
+      "why": "Canadian salami: spices and flavour in a meat product",
+      "text": "GARIAN SALAMI\nAMI HONGROIS\nts\nve\n0 g)\nes (30 g)\n% Daily Value*\n% valeur quotidienne*\n11 %\nIngredients Pork, Salt,\nSugars (dextrose, corn syrup\nsolids, sugar), Spices,\nGlucono delta lactone,\nSodium ascorbate, Starter\nculture, Sodium nitrate,\nSodium nitrite, Flavour,\nSmoke flavour.\nIngrédients Porc, Sel, Sucres\n(dextrose, matières sèches du\nsirop de maïs, sucre), Epices,\nGlucono-delta-lactone,\nAscorbate de sodium,\nCultures de départ, Nitrate de\nsodium, Nitrite de sodium,\nSaveur, Saveur de fumée.\n3 g\n15%\nucides 1 g\n0%\ng\n0%\ns8 g\nlestérol 25 mg\ng\n25%\n3%\n1 %\n2%\n15% or more is a lot\npeu, 15% ou plus c'est beaucoup\n647693\nC\n150 g\nSOFINA\nSOFINA FOODS INC./\nALIMENTS SOFINA INC.\nMARKHAM, ON L3T 0A1\n1.855.SOFINA1\nwww.sofinafoods.com\n60085 05280\"\n6"
+    },
+    {
+      "id": "ca-turkey-sausage",
+      "source": "006/584/394/7417/3",
+      "capture": "bold heading with no colon, in both languages",
+      "complete": true,
+      "expect": "no_heading",
+      "text": "UNCOOKED, PRESERVED\nMILD ITALIAN TURKEY SAUSAGE\nIN A NATURAL PORK CASING\nNutrition Facts\nValeur nutritive\nPer 1 sausage (85 g)\npour 1 saucisse (85 g)\nCalories 130\nFat/Lipides 9 g\nSaturated/saturés 3 g\n+ Trans/trans 0 g\nCarbohydrate/Glucides 0 g\nFibre/Fibres 0g\nSugars/Sucres 0 g\nProtein/Protéines 13 g\nCholesterol/Cholestérol 60 mg\nSodium 740 mg\nPotassium 225 mg\nCalcium 10 mg\nIron / Fer 0.5 mg\nTAILGATE\nNO NITRITES ADDED\nSANS NITRITES AJOUTÉS\n% Daily Value*\n% valeur quotidienne*\n12%\n15%\n94741\n0%\n0%\n*5% or less is a little, 15% or more is a lot\n*5% ou moins c'est peu, 15 % ou plus c'est beaucoup\n32%\n5%\n1%\n3%\nNO MILK INGREDIENTS\nSANS SUBSTANCES LAITIÈRES\nLILYDALE\nEST.19431\nPREPARATION\nCOOK THOROUGHLY TO AN INTERNAL\nTEMPERATURE OF 74°C (165°F).\nSKILLET: PRE-HEAT SKILLET OVER MEDIUM\nHEAT, THEN ADD SAUSAGES AND 250 ML\n(1 CUP) OF WATER. COVER AND HEAT FOR\n10 MINUTES, TURNING SAUSAGES ONCE.\nREMOVE COVER, AND COOK UNTIL GOLDEN\nBROWN (APPROXIMATELY 10 MINUTES).\nBBQ: GRILL OVER MEDIUM-LOW HEAT\nUNTIL SAUSAGES ARE GOLDEN BROWN\n(APPROX. 25-30 MINUTES). TURN THE\nSAUSAGES EVERY 5 MINUTES.\nCanada\nSAUCISSE DE DINDE ITALIENNE DOUCE\nCONSERVÉE, NON CUITE\nDANS UN BOYAU NATUREL DE PORC\nPRÉPARATION\nCUIRE COMPLÈTEMENT LES SAUCISSES\nJUSQU'À CE QUE LEUR TEMPÉRATURE\nINTERNE ATTEIGNE 74°C (165°F).\nPOÊLE À FRIRE: PRÉCHAUFFER LA POÊLE À\nFRIRE À FEU MOYEN, PUIS AJOUTER LES\nSAUCISSES ET AJOUTER 250 ML (1 TASSE)\nD'EAU. COUVRIR ET CHAUFFER PENDANT 10\nMINUTES. TOURNER LES SAUCISSES UNE FOIS.\nRETIRER LE COUVERCLE ET LAISSER CUIRE LES\nSAUCISSES JUSQU'À CE QU'ELLES SOIENT BIENS\nDORÉES (ENVIRON 10 MINUTES).\nSUR LE BARBECUE : FAIRE GRILLER LES SAUCISSES\nÀ FEU MOYEN-FAIBLE, JUSQU'À CE QU'ELLES SOIENT\nBIENS DORÉES (ENVIRON 25 A 30 MINUTES).\nTOURNER LES SAUCISSES AUX 5 MINUTES.\nIngredients Turkey, Water, Sugars (dextrose), Salt, Sodium citrate, Spices, Sodium\nerythorbate, Onion powder, Flavour, Citric acid, Garlic powder. May Contain Egg.\nIngrédients Dinde, Eau, Sucres (dextrose), Sel, Citrate de sodium, Épices, Erythorbate de\nsodium, Poudre d'oignon, Saveur, Acide citrique, Poudre d'ail. Peut contenir des Oeufs.\nSOFINA\nSOFINA FOODS INC. / ALIMENTS SOFINA INC.\nMARKHAM, ON L3T 0A1\n1.855.SOFINA1 www.sofinafoods.com\n0 65843 94741\n7"
+    },
+    {
+      "id": "ca-smoked-sausage",
+      "source": "006/584/386/7609/2",
+      "capture": "bold heading with no colon, in both languages",
+      "complete": true,
+      "expect": "no_heading",
+      "verdict": "not-safe",
+      "why": "\"May contain Egg, Wheat\" / \"Peut contenir Oeufs, Blé\" on a turkey sausage that lists rice flour",
+      "text": "Nutrition Facts\nValeur nutritive\nPer 1 sausage (72 g)\npour 1 saucisse (72 g)\n06760\n% Daily Value\n9%\n8%\nCalories 120\n% valeur quotidienne\nFat/Lipides 7 g\nSaturated/saturés 1.5 g\n+Trans/trans 0 g\nCarbohydrate/Glucides 2 g\nFibre/Fibres 0 g\n0%\nSugars/Sucres 0 g\n0%\nProtein/Protéines 12 g\nSodium 470 mg\nPotassium 600 mg\nCalcium 10 mg\nCholesterol/Cholestérol 55 mg\nLILYDALE\nTAILGAT\nTURKEY SMOKED SAUSK\nSAUCISSES DE DINDE FUM\nIngredients Turkey, Water, Potassium lactate, Salt, Spices, Rice flour, Natural\nflavour, Sodium phosphate, Sodium diacetate, Lemon juice concentrate, Rice\nstarch, Sodium erythorbate, Sugar, Vinegar, Canola oil, Pea fibre, Sodium nitrite,\nDehydrated turkey broth, Spice extracts, Smoke. May contain Egg, Wheat.\nIngrédients Dinde, Eau, Lactate de potassium, Sel, Epices, Farine de riz,\nSaveur naturelle, Phosphate de sodium, Diacétate de sodium, Concentré de jus\nde citron, Amidon de riz, Erythorbate de sodium, Sucre, Vinaigre, Huile de\ncanola, Fibre de pois, Nitrite de sodium, Bouillon de dinde déshydraté, Extraits\nd'épices, Fumée. Peut contenir Oeufs, Blé.\nNEATING INSTRUCTIONS: Heat on barbecue for best results. Not recommended for Microwave.\nBarbecue: Grill over medium heat for 5-8 minutes, turning frequently. Stovetop: Fry over medium heat\nfor 8-10 minutes, turning frequently. Oven: Bake on 350 F for 20 minutes, turning halfway\nDIRECTIVES DE CHAUFFAGE: Pour de meilleurs résultats, chauffeur sur le barbecue. Le micro-ondes\nn'estpas recommandé. Au barbecue: Griller sur feu moyen de 5 à 8 minutes, en retournant\n20 % fréquemment. Sur la cuisinière : Frire à feu moyen de & à 10 minutes, en retournant\nfréquemment. Au four: Cuire à 350 \"F pendant 20 minutes,\nen retournant à mi-cuisson\n13\n1%\nIron/Fer 0.75 mg\n4%\n5% or less is a little, 15% or more is a lot\n5% ou moins c'est peu, 15 % ou plus c'est beaucoup\n0\n65843 86760\nSOFINA\nSOFINA FOODS INC/ALIMENTS SOFINA INC.\nMARKHAM, ON L3T 0A1\n9 1.855.SOFINA1 www.sofinafoods.com"
+    },
+    {
+      "id": "ca-cheese-crunchies",
+      "source": "005/514/441/2813/1",
+      "capture": "\"INGREDIENTS.\" — full stop instead of a colon; Vision lost the French heading",
+      "complete": true,
+      "expect": "no_heading",
+      "verdict": "caution",
+      "reason": "may_contain",
+      "why": "\"PEUT CONTENIR … DU BLE\" / \"MAY CONTAIN … WHEAT\" on corn snacks",
+      "text": "Les Aliments\nJohn Vince\nBATONS FROMAGE CROQUANTS\nCHEESE CRUNCHIES\nENTS REMOULE DE MAIN HUILE VEGETALE SUBSY\nMALTODE\nDEODIQUE PROSPHATE DEODIQUE COLORANT\nCITRIQUE, AROMES NATURELSET ARTIFICIELS, OSINATE DISQUAL\nQUANTATE ORODICUE, ACIDE LACTIQUE, LACTATE DE CALCIUM GITRATE OF\nPEUT CONTENIR DES ARACHIDES, DES NOIX, DU BLE DU LAIT ET SOVA\nSODIUM\nINGREDIENTS. CORNMEAL, VEGETABLE OIL, MODIFIED MILK INGREDIENTS,\nCORN MALTODEXTRIN, CHEDDAR CHEESE, SALT, MONOSODIUM OLATAMATE.\nDISODIUM PHOSPHATE, COLOR (TARTRAZINE), CITRIC ACID, NATURAL AND\nARTIFICIAL FLAVOURS, DISODIUM INOSINATE AND DISODIUM GUANYLATE\nLACTIC ACID, CALCIUM LACTATE, SODRIM CITRATE\nMAY CONTAIN PEANUTS, TREE NUTS, WHEAT, MILK AND SOY.\n140g\nENBALLE PARMACKED RE LES ALIMENTS JONNINGE\nBOUCHERVILLE\n0\n55144 4128 1\n3"
+    },
+    {
+      "id": "ca-drink-mix",
+      "source": "006/825/940/0248/2",
+      "capture": "French-only side of a sachet; the colon is printed but creased, and Vision dropped it",
+      "complete": true,
+      "expect": "no_heading",
+      "verdict": "safe",
+      "why": "French-only drink mix, nothing to worry about",
+      "text": "Ingrédients Seres (sucre de canne pur, dextrose), Acide citrique, Sel, Citrate de potassium, Citrate de sodium,\nArômes naturels, Phosphate de potassium, acirle dibasique, Dioxyde de silicium, Rebiana. Acire ascorbique,\nNiacinamide, Acide pantothénique, Chlorhydrate de pyridoxine, Cyanocobalami.\nAttention : Déconseillé aux individus de moins de 14 ans, Ne pas boire plus de 1 portion par jour, Ne pas\nboire le même jour que d'autres aliments supplémentés ou suppléments contenant du ptassium."
+    },
+    {
+      "id": "fr-jambon-sec",
+      "source": "348/525/000/1569/1",
+      "capture": "\"Ingrédients : jambon\" printed, Vision dropped the colon",
+      "complete": true,
+      "expect": "no_heading",
+      "verdict": "safe",
+      "why": "dry ham: pork, salt, dextrose, preservative; the traces line names only milk",
+      "text": "SAVOIR\nFAIRE\nMONTAGNE\nNOIRE\nDEPUIS 1933-\nRESTAURATION\nJambon\nSec\n24\nPoids net\n+8°c\nTRANCHES ±0°C 500g\nSUD\nOUEST\nDEPUIS\nJAMBON SEC 24 Tranches\n1933\nIngrédients jambon de port (origine UE), sel, dextrose, conservateur\nnitrate de potassium, Peut contenir des traces de lait.\nValeurs nutritionnelles moyennes pour 100g\nEnergie 247 kcal/1031 kJ\nMatières grasses: 15g dont acides gras saturés 5,7g\nGlucides 1g dont sucres 0,5g\nProtéines 27g-Sel 5,6g\nTransformé en France\nProduit conditionné sous atmosphère protectrice.\nA consommer rapidement après ouverture.\nA consommer de préférence avant le voir sur emballage.\nOuvrir 15 minutes avant dégustation.\nDate de mise au sel: voir sur emballage\nA conserver entre 0°C et +8°C maximum\nService consommateurs COMPAGNIE MONTAGNE NOIRE\nHenri Moisson 81 000 ALB\nN lot voir sur l'emballage\n11.362 047\n3 485250 001569\"\n12363\n23/04/16 L6 $22\n210102135 08-13"
+    },
+    {
+      "id": "fr-tartelettes",
+      "source": "349/664/000/6064/1",
+      "capture": "\"Ingrédients : Farine de blé\" printed, Vision dropped the colon",
+      "complete": true,
+      "expect": "no_heading",
+      "verdict": "unsafe",
+      "why": "farine de blé (gluten) first in the list",
+      "text": "suggestion de présentations Envato\nLa\nFABRIQUE\nA DESSERTS\nFONDS SABLES\n35 TARTELETTES\n9.5 CM\nAVEC OU SANS CUISSON\nMODE D'EMPLOI\nSANS CUISSON\nAVEC MULTIDESSERT\nCreme Pâtissière garnir directement dans\nles fonds de tarte et rajouter les fruits de\nvotre choix.\nMultidessert Citron, Chocolat &\nCaramel Beurre salé: faire fondre\nl'appareil frais au micro-ondes.\nVerser dans les fonds de tarte.\nMettre au froid 2h.\nAVEC CUISSON\nGarnir avec l'Appareil frais\nMultidessert Amandine, Nolx ou\nCrème pâtissière et passer au four\n10 à 15 min entre 170°C et 180°C\nMUNDING\nCITRON\nCHOCOLE\nIngrédients Farine de blé (gluten), graisse de palme, sucre, œuf\nde poules élevées en plein air, eau, sel, poudre de lait écrémé.\nValeurs nutritionnelles pour 100 g Energie 2078 kJ/497 kcal;\nMatières grasses 26g dont acides gras saturés 12g, Glucides\n59g dont sucres 20g Protéines 6.4g Sel 0.33g\nÀ conserver entre 0° et +8°C\nAprès ou\net conso\nN° de lot:\n028198\nA consommer jusqu'au 1\nbarquette\n17/02/26\nATRIA SAS-MONTS ET COTEAUX DU LYONNAIS\n195 RUE DES SEQUOIAS-69618 SOUZY O-33 (0)4 74 78 82 78\nRETROUVEZ NOS IDÉES RECETTES SUR ATRIA.FR\natria\nPROFESSIONNEL\nPOIDS NET: 1,190 KG\n3 496640 006064"
+    },
+    {
+      "id": "fr-yaourt",
+      "source": "373/134/496/1326/2",
+      "capture": "\"LISTE D'INGRÉDIENTS\" alone on its line",
+      "complete": true,
+      "expect": "no_heading",
+      "verdict": "safe",
+      "why": "plain organic yogurt: milk, cream, milk powder, cultures",
+      "text": "S MEUH\net militante!\nPour\nrecettes\nples et\nereuses\nFabriqué par D.P.F.F. CS 50149 92565 Rueil-Malmaison Cedex pour Les\nPrés Rient Bio. Meuglez-nous au 0 801 803 804 (service & appel gratuits)\nYAOURT NATURE BIO\nLISTE D'INGRÉDIENTS\nLait* demi-écrémé pasteurisé\nequitable (91,5%), crème*\néquitable (lalt), poudre de lait*\nécrémé, ferments lactiques\n(lait).*: Issu de l'agriculture\nbiologique. Lait: Origine France\nVALEURS NUTRITIONNELLES\nMOYENNES POUR 100G:\nEnergie: 283kJ-68 kcal,\nMatières grasses : 3,2g dont acides\ngras saturés: 2,2g, Glucides: 5,5g\ndont sucres: 5,5g, Protéines: 4,2g,\nSel: 0,16g, Calcium: 154mg\n(19% des apports de référence pour\nun adulte-type (8400kJ/2000kcal))"
+    },
+    {
+      "id": "fr-cordon-bleu",
+      "source": "326/898/097/4262/2",
+      "capture": "\"INGRÉDIENTS (à la mise en oeuvre):\" — words in brackets between the heading and its colon",
+      "complete": true,
+      "expect": "no_heading",
+      "verdict": "unsafe",
+      "why": "fibres de blé, farine de blé, protéines de blé inside a meat product",
+      "text": "Viande de filets de dinde traitée en salaison et reconstituée, fourrée au jambon de dinde fumé et au reblochon\nfondu, panée et cuite. INGRÉDIENTS (à la mise en oeuvre): Viande de filets de dinde traitée en salaison : 58% (viande de\nfilets de dinde: 48%, eau, fibres de blé, sel, dextrose de blé, sucre, arômes naturels), panure : 22% (eau, farine de blé,\nlevure, sel, épices), jambon de dinde standard fumé : 10% (viande de dinde : 7%, eau, dextrose de blé, protéines de blé,\nsel, fécule de pomme de terre, fibres de carotte, arômes naturels, ferments, gélifiant : carraghénanes, antioxydant:\nascorbate de sodium), reblochon fondu : 10% (reblochon : 6%, beurre, eau, amidon modifié de pomme de terre, sel, sels\némulsifiants: citrates de sodium, gélifiant: carraghénanes). Huile de tournesol.\n9\nPoids net : 200 g\nValeurs\nnutriti\npour 11\nsoit 1\n% AQI\npour 1\n*App"
+    },
+    {
+      "id": "fr-sauce-left-cut",
+      "source": "374/370/016/1233/1",
+      "capture": "left edge of the French list out of frame; colon lost too",
+      "complete": false,
+      "expect": "no_heading",
+      "text": "DE Emulgierte Sauce aromatisiert mit\nHeinz Tomato Ketchup. Zutaten Rapsöl (40%), Tornatenmark (22%),\nBranntweinessig Zucker, Eigelb\" (3%). Stärke, Salz, Senfsamen, Gewurz- und\nKräuterextrakte (enthält Sellerie), Antioxidationsmittel (Calcium-Dinatrium-EDTA)\nÖsterreich Weingeistessig. \"Von Eiem aus Freilandhaltung Nach dem Öffnen\ngekühlt aufbewahren. Mindestens haltbar bis: siehe Deckel 'Flasche und Deckel\nelber CH Produktionsland Polen. FR Sauce émulsionnée aromatisée au Tomato Ketchup\nIngredients Huile de colza (40%), purée de tomates mi-réduite (22%) vinaigre d'alcool sucre\neuf (3%) amidon, sel, graines de moutarde, extraits d'épices et d'herbes (contiennent du\nen antioxydant (calcium disodium EDTA). \"D'oeufs de poules élevées en plein air. A conserver au\nrateur après ouverture. A consommer de préférence avant le voir bouchon. \"Boutelle et\nchon recyclable CH Pays de production Pologne\nDE ATCH HJ Heinz GmbH,\nPostfach 14 05 55, 40075 Düsseldorf,\nDeutschland www.heinzeu\n8 715700 121277\"\ne415ml-425g\nNährwerte/\nValeurs nutritionnelles\nPro/Pour\n100g\n1812 kJ/432 kcal\nEnergie/Energie\nFett/Matières grasses 40,8g\ndavon gesättigte\nFettsäuren/dont\nacides gras saturés\nKohlenhydrate/\nGlucides\ndavon Zucker/\ndont sucres\nEweß/Proteines\nSalz/Sel\n3.1g\n1479\n129\n099\n35657233"
+    },
+    {
+      "id": "ca-taco-seasoning",
+      "source": "005/830/006/0071/2",
+      "capture": "both lists end in a printed full stop; Vision dropped the French one, the last character of the read",
+      "complete": true,
+      "expect": "no_end",
+      "verdict": "caution",
+      "reason": "undeclared_source",
+      "why": "extrait de levure / yeast extract of unstated source",
+      "text": "INGREDIENTS: MALTODEXTRIN, SALT, CHILI PEPPER, CORN STARCH,\nSPICES, ONION POWDER, GARLIC POWDER, HIGH MONOUNSATURATED\nVEGETABLE OIL (CANOLA, SOYBEAN AND/OR SUNFLOWER), CITRIC ACID,\nSILICON DIOXIDE, NATURAL FLAVOUR, YEAST EXTRACT.\nINGRÉDIENTS : MALTODEXTRINE, SEL, PIMENT CHILI, AMIDON DE MAÏS,\nÉPICES, POUDRE D'OIGNON, POUDRE D'AIL, HUILE VÉGÉTALE RICHE EN\nGRAS MONOINSATURÉS (CANOLA, SOYA ET [OU] TOURNESOL), ACIDE\nCITRIQUE, DIOXYDE DE SILICIUM, ARÔME NATUREL, EXTRAIT DE LEVURE"
+    },
+    {
+      "id": "ca-taco-can",
+      "source": "005/830/011/0165/3",
+      "capture": "both lists end in a printed full stop; Vision dropped the French one",
+      "complete": true,
+      "expect": "no_end",
+      "verdict": "safe",
+      "why": "spices, maltodextrin and natural flavour outside a meat product",
+      "text": "INGREDIENTS: SPICES (CONTAINS CHILI PEPPER),\nMALTODEXTRIN, SALT, ONION POWDER, CORN STARCH, SEA SALT,\nHIGH MONOUNSATURATED VEGETABLE OIL (CANOLA, SOYBEAN\nAND/OR SUNFLOWER), NATURAL FLAVOUR, CITRIC ACID, SUGAR,\nSILICON DIOXIDE, GARLIC EXTRACT.\nINGRÉDIENTS : ÉPICES (CONTIENNENT DU PIMENT CHILI),\nMALTODEXTRINE, SEL, POUDRE D'OIGNON, AMIDON DE MAIS,\nSEL DE MER, HUILE VÉGÉTALE RICHE EN GRAS MONOINSATURES\n[CANOLA, SOYA ET (OU) TOURNESOL], ARÔME NATUREL, ACIDE\nCITRIQUE, SUCRE, DIOXYDE DE SILICIUM, EXTRAIT D'AIL"
+    },
+    {
+      "id": "ca-refried-beans",
+      "source": "005/830/006/0002/5",
+      "capture": "both lists end in a printed full stop; Vision dropped the French one",
+      "complete": true,
+      "expect": "no_end",
+      "text": "INGREDIENTS: COOKED PINTO BEANS, WATER, GREEN CHILES, SALT,\nTOMATO PASTE, SOYBEAN OIL, SUGAR, DRIED ONION, CITRIC ACID,\nNATURAL FLAVOUR, CALCIUM CHLORIDE, DRIED GARLIC, YEAST EXTRACT.\nINGRÉDIENTS: HARICOTS PINTOS CUITS, EAU, PIMENTS VERTS, SEL\nPATE DE TOMATES, HUILE DE SOYA, SUCRE, OIGNON DÉSHYDRATE,\nACIDE CITRIQUE AROME NATUREL, CHLORURE DE CALCIUM, AIL\nDÉSHYDRATÉ, EXTRAIT DE LEVURE"
+    },
+    {
+      "id": "ca-ginger-paste",
+      "source": "006/278/106/7559/2",
+      "capture": "both lists end in a printed full stop; Vision dropped the English one",
+      "complete": true,
+      "expect": "no_end",
+      "text": "INGREDIENTS: GINGER, SALT, WATER, CITRIC ACID,\nXANTHAN GUM, SODIUM BENZOATE POTASSIUM META-BISULPHITE\nINGRÉDIENTS: GINGEMBRE, SEL, AU, HUILE DE TOURNESOL,\nACIDE CITRIQUE, GOMME DE XAN HANE, BENZOATE DE SODIUM,\nMETABISULFITE DE POTASSIUM.\nPRODUCT OF INDIA/PRODUIT DE L'INDE\nAllergen Statement: Manufactured in facility that has Soya,\nMustard, Sulphites, Tatrazine, Corn Coconut and Nutmeg\nDéclaration d'allergne: Fabriqué dans des installations\ncontenant du soja, de la moutarde, des sulfites, de la tatrazine,\nacade"
+    },
+    {
+      "id": "ca-soda",
+      "source": "006/210/001/2505/3",
+      "capture": "dark photo; Vision dropped the full stop of both lists",
+      "complete": true,
+      "expect": "no_end",
+      "verdict": "safe",
+      "why": "fruit soda: sugar, acids, flavour, colours",
+      "text": "28 ONYGA B2\nIngredients: Carbonated water, Sugars (sugar/\nglucose-fructose), Citric acid, Natural and\nartificial flavour, Sodium benzoate, Allura red,\nBrilliant blue FCF\nIngrédients: Eau gazeifiée, Sucres (sucre\nglucose-fructose), Acide citrique, Arôme naturel\net artificiel, Benzoate de sodium, Rouge allura,\nBleu brillant FCF"
+    },
+    {
+      "id": "ca-seasoning-tub",
+      "source": "005/830/013/3041/12",
+      "capture": "list wraps round a tub; Vision shuffled the lines of the two languages together",
+      "complete": true,
+      "expect": "no_end",
+      "text": "Nutrition Facts\nValeur nutritive\nPer 2 teaspoons (5 g)\npour 2 c. à thé (5 g)\nCalories 15\nFat/Lipides 0.2 g\n% valeur quotidienne*\nSaturated / saturés 0 g\n+ Trans/trans 0 g\n% Daily Value*\n0%\n0%\nCarbohydrate / Glucides 3 g\nFibre/Fibres 0 g\nSugars / Sucres 0 g\nProtein / Protéines 0.3 g\nCholesterol / Cholestérol 0 mg\nSodium 210 mg\nPotassium 40 mg\nCalcium 10 mg\nIron/Fer 0.4 mg\n(contains chili pepper),\n0%\n0%\n9%\n1%\n1%\n2%\n*5% or less is a little, 15% or more is a lot\n5% ou moins c'est peu, 15% ou plus c'est beaucoup\nIngredients: Corn starch, Spices\nMaltodextrin, Salt, Onion powder,\nCanola and/or soybean oil, Silicon\nIngrédients: Amidon de mais,\nEpices (contiennent du Poudre\noignon, Huile de canola et (ou)\ndioxide, Natural flavour.\nchili), Maltodextrine, Sel,\nde\nAroma, Dioxide de silicium.\nnaturel.\nSTER\nhef"
+    },
+    {
+      "id": "ca-samosas",
+      "source": "006/278/106/3513/1",
+      "capture": "no full stop printed after either list; \"milk / ingredients, citric acid\" wraps so that \"ingredients\" starts a line inside the list (a trap for a looser heading pattern)",
+      "complete": true,
+      "expect": "no_end",
+      "text": "SAMOS\nSpinach and Cheese/Épinards e\nNO 5\nBEST BEFORE\nMEILLEUR AVANT\n2022\nge\nNet Weight/Poids Net: 400g\nIngredients: Enriched wheat flour, Spinach, Paneer (milk\ningredients, citric acid), Water, Potatoes (sulphite), Canola oil,\nSalt, Fresh coriander, Fresh green chilli, Ginger, Spices\nIngrédients: Farine de blé enrichie, épinards, Paneer\n(ingrédients laitiers, acide citrique), Eau, Pommes de terre\n(sulfite), Huile de canola, Sel, Coriandre fraîche, Piment vert\nfrais, Gingembre, épices\nDIRECTIONS/MODE D'EMPLOI\nDeep Fry: Preheat oil until medium hot (350°F) and iry\nsamosas for 3-4 minutes or until golden brown.\nBake/Air Fry: Preheat oven/air fryer to 350°F, sprei\nsamosas on a baking pan and bake for 8-10 minutes or\nuntil golden brown (for better results, turn them over\nhalfway). Cooking times may vary depending on\noven/air fryer wattage and may need adjusting.\nFriteuse; Préchauffer l'huile jusqu'à feu moyen (350 °F)\net faire frire les samosas de 3 à 4 minutes, s'assurant\nqu'ils soient bien dorés de chaque côté.\nCuire Au Four/Friteuse À Convection: Préchauffer le\nfour/friteuse à convection à 350°F, mettre les samosas"
+    },
+    {
+      "id": "ca-bread-side-cut",
+      "source": "006/056/901/3804/5",
+      "capture": "right side of both lists out of frame",
+      "complete": false,
+      "expect": "no_end",
+      "text": "Dimpilingier\nGood Health\nBonne Santé\nNutrition Facts\nValeur nutritive\nPer 1 slice (44 g)/pour 1 tranche (44 g)\nAmount\nTeneur\nINGREDIENTS: WHEAT PROTEIN\nPROTEIN, BROWN FLAX SEEDS, SU\nCONCENTRATE, ORGANIC WHOLES\nLUPIN FLOUR, RICE PROTEIN, LU\nSUNFLOWER FLOUR, YELLOW FLA\nSEED HUSK, INULIN (CHICORY ROO\nSEA SALT, EGG WHITE POWDER,\nCONTAINS: WHEAT, MILK, OATS,\nORDER MAY VARY\nINGREDIENTS: PROTEINE DE B\nPROTEINE DE POIS, GRAINES DE LIN\nCONCENTRE DE PROTEINE DE LACTOS\nBIOLOGIQUE, LEVURE, FIBRES D'A\nDE RIZ, GRUAU DE LUPIN, GERME\nGRAINES DE LIN JAUNE, FIBRE D\nPSYLLIUM, INULINE (RACINE DE\nGLUTEN DE BLE, SEL MARIN, POU\n8% DE MICROBIENNE, ACIDE ASCORB\n% Daily Value\n% valeur quotidienne\nCalories/Calories 110\nFat/Lipides 4.6 g\nSaturated/saturés 0.6 g\nCholesterol/Cholestérol 0 mg\nCONTIENT DU BLE, DU LAIT, D'A\n3% SEQUENCE PEUT CHANGER\nBEST BEFORE DATE\nSHOWN ON\nBAG CLOSURE\n+Trans/trans 0 g\nSodium/Sodium 140 mg\n6%\nCarbohydrate/Glucides 4 g\n1%\nMEILLEUR AVANT LA DATE\nFibre/Fibres 3g\n12%\nINDIQUÉE SUR LA\nFERMETURE DU SAC\nSugars/Sucres 0 g\nProtein/Protéines 15 g\nVitamin A/Vitamine A\nMADE IN CANADA\n0%\nWITH DOMESTIC AND\nVitamin C/Vitamine C\n0%\nIMPORTED INGREDIENTS\nCalcium/Calcium\nFABRIQUE AU CANADA\n2%\nAVEC DES INGREDIENTS\nIron/Fer\n6%\nDOMESTIQUES ET\nIMPORTES\nIro"
+    },
+    {
+      "id": "ca-olives",
+      "source": "006/130/830/1763/2",
+      "capture": "French first, then English",
+      "complete": true,
+      "expect": null,
+      "verdict": "safe",
+      "why": "olives, \"Sans gluten\" / \"Gluten Free\"",
+      "text": "Ingrédients: olives vertes, eau,\npoivron rouge, sel, acide lactique,\nvinaigre de vin.\nIngredients: green olives, water,\nred pepper, salt, lactic acid, wine vinegar.\nSans gluten. Réfrigérer une fois ouvert\nau maximum 14 jours.\nGluten Free. Refrigerate after opening\nfor up to 14 days.\nAttention: Peut contenir noyaux\net des morceaux de noyaux\nCaution: May contain pits or pit fragments\nPuet contenir: amande\nMay contain: almond\nImporté par/Imported by: Pilaros\nLaval (Québec) H7W 5N4 CANADA\n1 888 PILAROS\nPRODUIT DE LA GRÈCE\nPRODUCT OF GREECE"
+    },
+    {
+      "id": "ca-tea-syrup",
+      "source": "005/545/000/5730/2",
+      "capture": "French first, then English",
+      "complete": true,
+      "expect": null,
+      "verdict": "safe",
+      "why": "syrup with arôme naturel, no claim",
+      "text": "Ingrédients : sucre, eau, arôme naturel de pêche dont jus de pêche (16%\nminimum), arôme naturel de thé, arôme naturel.\nIngredients: sugar, water, natural peach flavour made from peach juice (16%\nminimum), natural tea flavour, natural flavour.\nNutrition Fost"
+    },
+    {
+      "id": "ca-bagels",
+      "source": "005/657/300/0039/3",
+      "capture": "French first, then English, each with Contains and May contain lines",
+      "complete": true,
+      "expect": null,
+      "verdict": "unsafe",
+      "why": "farine de blé, farine d'orge maltée",
+      "text": "Ingrédients : Farine de blé enrichie, Eau, Sucres (sucre, cassonade), Oignon déshydraté (sulfites), Sel, Farine d'orge maltée, Ail grillé\n(sulfites), Levure, Propionate de calcium, Chlorhydrate de L-cystéine, Semoule de maïs. Garniture: Graines de sésame, Graines de pavot,\nOignon déshydraté (sulfites), Sel de mer.\nContient: Blé, Orge, Sulfites, Graines de sésame.\nPeut contenir : Soya.\n{\nIngredients: Enriched wheat flour, Water, Sugars (sugar, brown sugar), Dried onion (sulphites), Salt, Malted barley flour, Roasted garlic\n(sulphites), Yeast, Calcium propionate, L-cysteine hydrochloride, Corn meal. Topping: Sesame seeds, Poppy seeds, Dried onion (sulphites),\nSea salt.\nContains: Wheat, Barley, Sulphites, Sesame seeds.\nMay contain: Soy.\nBOULA GRIE GADOLAT\nLONGUEUR GUEBECN115 METM UTILISE SOUS LICENCE 2022 | USED UNDER LICENSE 02022\nAVANT LA DATE INDIOSUPLE FOREST BEFORE\nSHOWN ONCLOSURS"
+    },
+    {
+      "id": "ca-diet-soda",
+      "source": "006/210/001/1669/2",
+      "capture": "photo taken sideways",
+      "complete": true,
+      "expect": null,
+      "text": "11%\n0%\net trans fat\nModes mans,\n010226\n01166\nIngredients: Carbonated water, Citric acid, Sodium\ncitrate, Sodium benzoate, Malic acid, Aspartame,\nAcesulfame potassium, Natural flavour, Caramel\ncolour, Calcium disodium EDTA.\nAspartame contains phenylalanine.\nIngrédients: Eau gazéifiée, Acide citrique, Citrate\nde sodium, Benzoate de sodium, Acide malique,\nAspartame, Acesulfame-potassium, Arôme naturel,\nColorant caramel, EDTA de calcium et de disodium.\n9Laspartame contient de la phénylalanine."
+    },
+    {
+      "id": "fr-rice-crackers",
+      "source": "371/229/001/0986/1",
+      "capture": "France, one language",
+      "complete": true,
+      "expect": null,
+      "verdict": "caution",
+      "reason": "undeclared_source",
+      "why": "rice crackers with extrait de levure of unstated source",
+      "text": "SAVEURS\nSEL &\nVINAIGRE\n기\n*Par rapport à la moyenne\ndes biscuits apéritif et chips\nSAVOUREUX &\nCROUSTILLANT\nCRACKERS FINS DE RIZ SAVEURS SEL ET VINAIGRE\nINGRÉDIENTS : Farine de riz (85%), huile de son de riz (7%),\nmaltodextrine de maïs, vinaigre blanc distillé en poudre, sel de\nmer (0,9%), émulsifiant : lécithines de soja, extrait de levure,\namidon de maïs modifié.\nPeut contenir des traces de lait, de fruits à coque, de céleri, de graines\nde sésame, de moutarde, de crustacés et de poissons. À conserver\nà l'abri de la chaleur et de l'humidité. Élaboré en Thaïlande.\n3 609200 010986\"\nVME\nM\ndo\nGI\ndo\nFib\nPro\nSel\nCe sa\nRETROU\nPoids net:\nSUR NO\n85g e\n7\nA consommer de préférence avant fin:\n10/202\n091\n7"
+    },
+    {
+      "id": "fr-caramel",
+      "source": "378/011/560/5808/2",
+      "capture": "France, one language",
+      "complete": true,
+      "expect": null,
+      "verdict": "safe",
+      "why": "caramel with sirop de glucose of unstated source; traces line names only nuts",
+      "text": "Ingrédients : Sucre, sirop de glucose, crème, lait entier,\nbeurre frais (5,2%), noisettes (5,1%), dextrose, fibre\nalimentaire, sel de Ré, émulsifiant: lécithine de soja,\nbicarbonate de soude.\nPeut contenir des traces d'autres fruits à coques."
+    },
+    {
+      "id": "fr-curry-sauce",
+      "source": "348/510/000/5044/2",
+      "capture": "France, one language, photo taken sideways",
+      "complete": true,
+      "expect": null,
+      "verdict": "unsafe",
+      "why": "\"épices (…) : contient du gluten\" — the spices declare gluten, no grain is named",
+      "text": "Ingrédients: eau, lait de coco (10%),\nconcentré de tomate, oignons, épices\n(curcuma, cumin, curry): contient du\ngluten, du céleri et de la moutarde; noix\nde coco rapée (1%), amidon de mais\nmodifié, échalotes, huile de tournesol, ail,\nsel, concentré de citron, thym, poivre."
+    },
+    {
+      "id": "fr-chocolat",
+      "source": "371/500/000/0000/2",
+      "capture": "France; the list has no full stop of its own, a storage line further down supplies it",
+      "complete": true,
+      "expect": null,
+      "verdict": "caution",
+      "reason": "may_contain",
+      "why": "\"Peut contenir des traces … de gluten\" on milk chocolate",
+      "text": "Tablette Chocolat au lait\nTablette au chocolat au lait emballée individuellement\nINGREDIENTS:\nsucre, beurre de cacao, poudre de lait entler, pote de cocoo, émulsifiant:\nlecithine de soja, arome naturel de vanille\nPeut contenir des traces d'arachides, de fruits à coques, de gluten et d'oeufs\nCocoo:33,6% minimum [chocolat au lait)\nVALEURS NUTRITIONNELLES MOYENNES POUR 100g:\nValeurs énergétiques:2358kJ/563kcal\nMatières grasses:36g\ndont acides gros saturés: 22g\nGlucides: 51g dont sucres:50g\nProtéines:7,1g\nSel:0,2g\nPolds net:\n85g\nLot nº 180723\nA consommer de préférence\navant le:18/01/25\n3 715000 000000\nUn léger volle blanc peut apparaitre à la surface du chocolat.\nCela n'altère ni la qualité, nil le goût. A conserver entre 16°C et 18°C.\nREAUTE CHOCOLAT-1, rue de la Roberderie-53200 Azé\nService consommateurs: contact@reaute-chocolat.com"
+    },
+    {
+      "id": "fr-mayonnaise",
+      "source": "378/010/007/8037/2",
+      "capture": "\"Ingrédients issus de l'agriculture biologique.\" footnote starts a line: it is not a second list",
+      "complete": true,
+      "expect": null,
+      "verdict": "safe",
+      "why": "organic mayonnaise; the gluten-family words are absent",
+      "text": "1,3 g\n1,5g\n<0,5 g\n0,22 g\nMayonnaise. Ingrédients: huile de soja¹ 78 %, jaune d'EUF 7,4%,\neau, vinaigre d'alcool', sel, sucre de canne¹, purée d'ail¹ 1,2 %, ail\ndéshydraté, jus de citron concentré¹, arôme naturel (dont MOUTARDE\nIngrédients issus de l'agriculture biologique.\nGines\nSc\n<1%\n4%\n*% d'Apport de référer"
+    }
+  ]
+}
