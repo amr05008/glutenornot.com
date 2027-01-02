@@ -1,3 +1,7 @@
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
+
 jest.mock('expo-network', () => ({
   getNetworkStateAsync: jest.fn(),
 }));
@@ -552,5 +556,35 @@ describe('isRetakeReason (decision 009)', () => {
     expect(isRetakeReason(undefined)).toBe(false);
     expect(isRetakeReason(null)).toBe(false);
     expect(isRetakeReason({ reason: 'no_end' })).toBe(false);
+  });
+});
+
+describe('return-visit headers (plans/return-visits-2026-12-23.md)', () => {
+  const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  it('rides on the photo request, the barcode request and the failure beacon, as one token', async () => {
+    xhrScript = { kind: 'respond', status: 200, body: { verdict: 'safe' } };
+    await analyzeImage('base64data');
+    const photo = lastXhr().headers;
+    expect(photo['X-Week-Id']).toMatch(UUID_V4);
+    expect(photo['X-First-Week']).toMatch(/^(before|\d{4}-\d{2}-\d{2})$/);
+
+    const fetchMock = mockFetch({ barcode: Promise.reject(new Error('Network request failed')) });
+    await expect(lookupBarcode('012345678905')).rejects.toBeDefined();
+    const barcode = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/barcode'))[1].headers;
+    expect(barcode['X-Week-Id']).toBe(photo['X-Week-Id']);
+    expect(barcode['X-First-Week']).toBe(photo['X-First-Week']);
+
+    const beacon = beaconCalls(fetchMock)[0][1].headers;
+    expect(beacon['X-Week-Id']).toBe(photo['X-Week-Id']);
+    expect(beacon['X-First-Week']).toBe(photo['X-First-Week']);
+  });
+
+  it('never rides on the review beacon — activity means a scan attempt', () => {
+    const fetchMock = mockFetch();
+    sendReviewBeacon('store_opened');
+    const { headers } = fetchMock.mock.calls[0][1];
+    expect(headers).not.toHaveProperty('X-Week-Id');
+    expect(headers).not.toHaveProperty('X-First-Week');
   });
 });

@@ -4,9 +4,12 @@ import type { AnalysisResult } from '../constants/verdicts';
 const LIFETIME_SCAN_COUNT_KEY = 'glutenornot_lifetime_scan_count';
 const REVIEW_PROMPTED_KEY = 'glutenornot_review_prompted';
 const RECENT_SCANS_KEY = 'glutenornot_recent_scans';
+const COHORT_KEY = 'glutenornot_cohort';
 
 // Everything here stays on-device only (no accounts, nothing transmitted) —
-// mirrored in the privacy policy's "Information Stored Locally" section.
+// mirrored in the privacy policy's "Information Stored Locally" section. The
+// one exception is the return-visit state at the bottom, which the policy
+// names: its two values ride on scan requests (services/cohort.ts).
 export const RECENT_SCANS_CAP = 50;
 
 export interface RecentScan {
@@ -102,4 +105,42 @@ export async function getHasPromptedReview(): Promise<boolean> {
  */
 export async function setHasPromptedReview(): Promise<void> {
   await AsyncStorage.setItem(REVIEW_PROMPTED_KEY, 'true');
+}
+
+/**
+ * Return-visit state (plans/return-visits-2026-12-23.md): the week this
+ * install first scanned, and a random token replaced every week. Nothing here
+ * comes from the device or from a scan. services/cohort.ts owns the rules;
+ * this is only the persistence.
+ */
+export interface CohortState {
+  /** Monday (UTC, YYYY-MM-DD) of the first-scan week, or 'before' */
+  firstWeek: string;
+  /** random v4 UUID for the week in `weekOf` */
+  weekId: string;
+  /** Monday (UTC, YYYY-MM-DD) of the week `weekId` belongs to */
+  weekOf: string;
+}
+
+/**
+ * The stored state, or null when absent or malformed. Throws when the read
+ * itself fails: a failed read is not "nothing stored", and treating it so
+ * would replace a real token and first week.
+ */
+export async function getCohortState(): Promise<CohortState | null> {
+  const raw = await AsyncStorage.getItem(COHORT_KEY);
+  try {
+    if (!raw) return null;
+    const s = JSON.parse(raw) as Partial<CohortState> | null;
+    return s && typeof s.firstWeek === 'string' && typeof s.weekId === 'string' && typeof s.weekOf === 'string'
+      ? { firstWeek: s.firstWeek, weekId: s.weekId, weekOf: s.weekOf }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist the state. Throws on a failed write: the caller decides. */
+export async function setCohortState(state: CohortState): Promise<void> {
+  await AsyncStorage.setItem(COHORT_KEY, JSON.stringify(state));
 }

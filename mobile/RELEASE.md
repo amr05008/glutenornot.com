@@ -211,9 +211,22 @@ Live is 1.5.2 (`86e63c7`, since 2026-11-23). On `main` since then:
   returns, the shutter stays reachable at the largest text size, and VoiceOver
   reads the notice.
 
-Candidates for the next build
-(barcode-recovery enrichment, weak-signal multipart upload, auto-retry) are in
-`ROADMAP.md`.
+- **1.5.3, return visits** (`plans/return-visits-2026-12-23.md`). The app sends a
+  weekly random token and its first-scan week with each scan request
+  (`services/cohort.ts`). The server half and the privacy policy have been live
+  since PR #66 (merged as `df745ca`, 2027-01-02 02:10 UTC).
+
+For the 1.5.3 release:
+- The App Store privacy label stays unchanged (Aaron, 2026-12-23).
+- Release notes say plainly that this version counts return visits anonymously
+  and that the privacy policy is updated.
+- Smoke check: a scan from the `-rc.smoke` build shows `week_id` and `first_week`
+  on its `scan` event. Check that event directly: the two reads in
+  `api/ANALYTICS.md` ("Return visits") exclude `-rc` builds, have never been
+  run, and need the fixes from the PR #66 review before first use.
+
+Other candidates for a later build (barcode-recovery enrichment, weak-signal
+multipart upload, auto-retry) are in `ROADMAP.md`.
 
 **Agent-driven release notes (learned 2026-08-28, 1.4.3):**
 - Use `npm ci` (not `npm install`) in step 1 — `npm install` prunes ~22 stale

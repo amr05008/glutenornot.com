@@ -1,5 +1,6 @@
 import * as Network from 'expo-network';
 import Constants from 'expo-constants';
+import { cohortHeaders, lastCohortHeaders } from './cohort';
 import { API_URL, BARCODE_API_URL, TRACK_API_URL, REVIEW_API_URL, AnalysisResult, RetakeReason } from '../constants/verdicts';
 
 // Analytics ships server-side, so every event carries $lib_version =
@@ -76,7 +77,8 @@ export function sendFailureBeacon(
     const elapsed = Number.isFinite(elapsedMs) ? { elapsed_ms: Math.round(elapsedMs as number) } : {};
     fetch(TRACK_API_URL, {
       method: 'POST',
-      headers: clientHeaders(),
+      // Return visits: this week's pair from memory, or neither.
+      headers: { ...clientHeaders(), ...lastCohortHeaders() },
       body: JSON.stringify({ method, reason, ...elapsed, ...(retakeAfter ? { retake_after: retakeAfter } : {}) }),
     }).catch(() => {});
   } catch {
@@ -222,6 +224,9 @@ export async function analyzeImage(
   retakeAfter?: RetakeReason,
 ): Promise<AnalysisResult> {
   await ensureConnected();
+  // Return visits (services/cohort.ts): after the offline check, so a tap that
+  // never leaves the phone doesn't start this install's first week.
+  const cohort = await cohortHeaders();
   // A cancel that landed during the (async) probe must not send the request
   // anyway — the screen would then navigate to a result the user cancelled.
   if (externalSignal?.aborted) throw abortError();
@@ -246,7 +251,7 @@ export async function analyzeImage(
     const response = await postJsonWithProgress(
       API_URL,
       JSON.stringify({ image: base64Image, ...(retakeAfter ? { retake_after: retakeAfter } : {}) }),
-      clientHeaders(),
+      { ...clientHeaders(), ...cohort },
       controller.signal,
       onProgress,
     );
@@ -325,6 +330,7 @@ export async function lookupBarcode(
   externalSignal?: AbortSignal,
 ): Promise<AnalysisResult> {
   await ensureConnected();
+  const cohort = await cohortHeaders(); // see analyzeImage
   if (externalSignal?.aborted) throw abortError(); // see analyzeImage
 
   const controller = new AbortController();
@@ -341,7 +347,7 @@ export async function lookupBarcode(
   try {
     const response = await fetch(BARCODE_API_URL, {
       method: 'POST',
-      headers: clientHeaders(),
+      headers: { ...clientHeaders(), ...cohort },
       body: JSON.stringify({ barcode }),
       signal: controller.signal,
     });

@@ -1,3 +1,7 @@
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
+
 jest.mock('expo-constants', () => ({
   __esModule: true,
   default: { expoConfig: { version: '9.9.9' } },

@@ -19,6 +19,7 @@
 import { RECOVERY_API_URL } from '../constants/verdicts';
 import type { Verdict, Confidence, AnalysisMode } from '../constants/verdicts';
 import { clientHeaders } from './api';
+import { randomUuidV4 } from './uuid';
 
 export type RecoveryReason = 'not_found' | 'missing_context';
 export type RecoveryStage = 'shown' | 'photo_started' | 'result_displayed' | 'exited';
@@ -34,28 +35,10 @@ export interface RecoveryEventExtras {
 }
 
 /**
- * Random v4 UUID for one recovery journey. Prefers the platform generator when
- * the runtime has one; otherwise a Math.random v4 — this is a flow label, not
- * a secret, and the server only checks the v4 shape.
+ * Random v4 UUID for one recovery journey (see services/uuid.ts).
  */
 export function newRecoveryFlowId(): string {
-  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (typeof c?.randomUUID === 'function') {
-    try {
-      return c.randomUUID().toLowerCase();
-    } catch {
-      // fall through to the manual generator
-    }
-  }
-  const hex = '0123456789abcdef';
-  let out = '';
-  for (let i = 0; i < 36; i++) {
-    if (i === 8 || i === 13 || i === 18 || i === 23) out += '-';
-    else if (i === 14) out += '4';
-    else if (i === 19) out += hex[8 + Math.floor(Math.random() * 4)];
-    else out += hex[Math.floor(Math.random() * 16)];
-  }
-  return out;
+  return randomUuidV4();
 }
 
 // `shown` and `result_displayed` are once-per-flow by contract. React can
