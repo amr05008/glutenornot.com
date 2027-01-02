@@ -734,7 +734,7 @@ describe('lookup timeouts', () => {
     try {
       const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ foods: [] }) });
       vi.stubGlobal('fetch', fetchSpy);
-      await lookupUSDA('12345678');
+      await lookupUSDA('012345678905');
       expect(fetchSpy.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
     } finally {
       restore('USDA_API_KEY', saved);
@@ -828,6 +828,12 @@ describe('lookupProduct: an empty record is not an answer', () => {
     ['a package statement that gluten is present', { labels_tags: ['en:contains-gluten'] }],
     ['unrecognized gluten free text', { labels_tags: ['en:not-suitable-for-celiacs'] }],
     ['a traces tag', { traces_tags: ['en:gluten'] }],
+    ['a label naming a grain', { labels_tags: ['en:contains-wheat'] }],
+    ['a gluten label in another language', { labels_tags: ['it:contiene-glutine'] }],
+    ['a name that suggests a gluten-grain food', { product_name: 'Whole Wheat Crisps' }],
+    ['a labels field that is not a list', { labels_tags: 'en:contains-wheat' }],
+    ['a tag that is not a string', { labels_tags: [{ tag: 'en:contains-wheat' }] }],
+    ['a traces field that is not a list', { traces_tags: 'en:gluten' }],
   ])('does not switch source when the empty record carries %s', async (_what, extra) => {
     const asked = stub({ off: { status: 1, product: { ...EMPTY_OFF.product, ...extra } } });
     expect(await lookupProduct('041565000272')).toMatchObject({ source: 'openfoodfacts', primaryEmpty: true });
@@ -844,6 +850,20 @@ describe('lookupProduct: an empty record is not an answer', () => {
     product = await lookupProduct('041565000272');
     expect(product.source).toBe('openfoodfacts');
     expect(asked.usda).toHaveLength(0);
+  });
+
+  it('the empty record stands when USDA holds two different lists for the product', async () => {
+    const asked = stub({ usda: (q) => ({ foods: [usdaFood({ gtinUpc: q, ingredients: q.length === 12 ? 'Tomatoes, salt.' : 'Tomatoes, wheat flour, salt.' })] }) });
+    expect(await lookupProduct('041565000272')).toMatchObject({ source: 'openfoodfacts', primaryEmpty: true });
+    expect(asked.upcitemdb).toHaveLength(0);
+  });
+
+  it('a product Open Food Facts lacks, with two lists in USDA, ends as no data and never reaches UPCitemdb', async () => {
+    const asked = stub({ off: { status: 0 }, usda: (q) => ({ foods: [usdaFood({ gtinUpc: q, ingredients: q.length === 12 ? 'Tomatoes, salt.' : 'Tomatoes, wheat flour, salt.' })] }) });
+    const product = await lookupProduct('041565000272');
+    expect(product).toMatchObject({ source: 'usda', conflict: true });
+    expect(product.ingredients_text).toBeUndefined();
+    expect(asked.upcitemdb).toHaveLength(0);
   });
 
   it('without a USDA key the empty record stands', async () => {
@@ -894,13 +914,74 @@ describe('lookupUSDA: barcode forms and the GTIN match', () => {
     expect(await lookupUSDA('013000006057')).toMatchObject({ brand: 'HEINZ' });
   });
 
-  it('one failing form does not lose a match on another', async () => {
+  it('a failed form means no answer: the unanswered form could hold another list', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url) => {
       const q = new URL(String(url)).searchParams.get('query');
       if (q === '013000006057') throw new Error('timeout');
       return { ok: true, json: async () => ({ foods: q === '0013000006057' ? [food(q)] : [] }) };
     }));
-    expect(await lookupUSDA('013000006057')).toMatchObject({ source: 'usda' });
+    expect(await lookupUSDA('013000006057')).toBeNull();
+  });
+
+  it('all forms share one deadline', async () => {
+    const fetchSpy = vi.fn(async () => ({ ok: true, json: async () => ({ foods: [] }) }));
+    vi.stubGlobal('fetch', fetchSpy);
+    await lookupUSDA('013000006057');
+    const signals = fetchSpy.mock.calls.map(([, init]) => init.signal);
+    expect(signals.length).toBe(3);
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+    expect(new Set(signals).size).toBe(1);
+  });
+
+  // PR #71 review: an 8-digit scan may be EAN-8 or UPC-E, and UPC-E does not
+  // expand by padding, so short scans are never matched against USDA.
+  it.each(['01234558', '96385074', '1234567', '12345678901', '123456789012345'])('never asks USDA about a scan that is not 12 to 14 digits: %s', async (scan) => {
+    const fetchSpy = vi.fn(async () => ({ ok: true, json: async () => ({ foods: [food('000096385074')] }) }));
+    vi.stubGlobal('fetch', fetchSpy);
+    expect(await lookupUSDA(scan)).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a non-digit in the provider GTIN', '012345X678905'],
+    ['a GTIN-14 with a packaging indicator', '10012345678902'],
+    ['a provider GTIN that is too short', '12345678905'],
+    ['a provider GTIN that is not a string', 12345678905],
+  ])('rejects %s', async (_what, gtin) => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ foods: [food(gtin)] }) })));
+    expect(await lookupUSDA('012345678905')).toBeNull();
+  });
+
+  describe('two lists for one product', () => {
+    const byForm = (lists) => vi.fn(async (url) => {
+      const q = new URL(String(url)).searchParams.get('query');
+      return { ok: true, json: async () => ({ foods: lists[q] ? [food(q, { ingredients: lists[q] })] : [] }) };
+    });
+    const LISTS = { '012345678905': 'Rice, oil, salt.', '0012345678905': 'Wheat, oil, salt.' };
+
+    it.each(['012345678905', '0012345678905', '00012345678905'])('scan %s: neither list is used, whichever form was scanned', async (scan) => {
+      vi.stubGlobal('fetch', byForm(LISTS));
+      const product = await lookupUSDA(scan);
+      expect(product).toMatchObject({ source: 'usda', conflict: true });
+      expect(product.ingredients_text).toBeUndefined();
+    });
+
+    it('the same list under two forms, spelled a little differently, is one list', async () => {
+      vi.stubGlobal('fetch', byForm({ '012345678905': 'RICE, OIL, SALT.', '0012345678905': 'Rice, oil, salt' }));
+      const product = await lookupUSDA('012345678905');
+      expect(product.conflict).toBeUndefined();
+      expect(product.ingredients_text).toMatch(/rice/i);
+    });
+
+    it('different lists in one page of results conflict too', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ foods: [food('012345678905', { ingredients: 'Rice.' }), food('012345678905', { ingredients: 'Wheat.' })] }) })));
+      expect(await lookupUSDA('012345678905')).toMatchObject({ conflict: true });
+    });
+
+    it('a blank first row does not hide a usable second row', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ foods: [food('012345678905', { ingredients: ' ' }), food('012345678905', { ingredients: 'Rice, salt.' })] }) })));
+      expect(await lookupUSDA('012345678905')).toMatchObject({ ingredients_text: 'Rice, salt.' });
+    });
   });
 });
 

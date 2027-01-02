@@ -549,16 +549,53 @@ function hasUsableData(product) {
   return Boolean(product.ingredients_text) || (Array.isArray(product.allergens_tags) && product.allergens_tags.length > 0);
 }
 
-/** Does an otherwise empty record still carry a package statement about gluten? */
-function carriesGlutenStatement(product) {
-  const labels = product.labels_tags;
-  return hasGlutenFreeLabelTag(labels)
-    || adverseGlutenLabels(labels).length > 0
-    || unrecognizedGlutenLabels(labels).length > 0
-    || (Array.isArray(product.traces_tags) && product.traces_tags.length > 0);
+/**
+ * Any gluten-related label other than an allowlisted gluten-free claim: a
+ * package statement that gluten is present, unrecognized free text, a gluten
+ * word in any language ("senza glutine"), or a label naming a grain
+ * ("contains wheat"). Shared by the Jev gate and the USDA fall-through.
+ */
+function hasGlutenRelatedLabel(labels) {
+  return (
+    adverseGlutenLabels(labels).length > 0 ||
+    unrecognizedGlutenLabels(labels).length > 0 ||
+    labels.some(
+      (tag) =>
+        typeof tag === 'string' &&
+        (GLUTEN_LABEL_WORD_PATTERN.test(stripAccents(normalizeTag(tag))) || GLUTEN_GRAIN_PATTERN.test(normalizeTag(tag)))
+    )
+  );
 }
 
-const gtinCore = (code) => String(code ?? '').replace(/\D/g, '').replace(/^0+/, '');
+/**
+ * Does an otherwise empty record still say something about gluten? If so the
+ * lookup must not switch source, because the other source's record would
+ * reach Claude without it. Fails closed: a tag field that isn't a clean list
+ * of strings counts as a statement, and so does a product name that suggests
+ * a gluten-grain food ("Whole Wheat Crisps"), which a USDA record under
+ * another name would hide.
+ */
+function carriesGlutenStatement(product) {
+  const clean = (tags) => tags == null || (Array.isArray(tags) && tags.every((t) => typeof t === 'string'));
+  if (!clean(product.labels_tags) || !clean(product.traces_tags) || !clean(product.allergens_tags)) return true;
+  const labels = product.labels_tags ?? [];
+  return hasGlutenFreeLabelTag(labels)
+    || hasGlutenRelatedLabel(labels)
+    || (product.traces_tags ?? []).length > 0
+    || nameSuggestsGluten(product.product_name);
+}
+
+// One deadline for every USDA request of a scan. They run together, so this
+// is the most USDA can add to a lookup; it leaves the rest of the app's 30 s
+// for Claude.
+const USDA_LOOKUP_TIMEOUT_MS = 3000;
+
+// A GTIN as USDA and the app exchange it: 12 (UPC-A), 13 (EAN-13) or 14
+// digits, compared left-padded to 14. Anything else is not comparable: an
+// 8-digit scan may be EAN-8 or UPC-E, and UPC-E does not expand by padding
+// (01234558 is 012345000058), so short scans are never matched.
+const gtin14 = (code) => (typeof code === 'string' && /^\d{12,14}$/.test(code) ? code.padStart(14, '0') : null);
+const sameList = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /**
  * Look up a product in USDA FoodData Central
@@ -566,26 +603,56 @@ const gtinCore = (code) => String(code ?? '').replace(/\D/g, '').replace(/^0+/, 
  *
  * USDA's search matches only the exact digits it stores, and it stores 12-,
  * 13- and 14-digit forms of the same code (probe 2027-01-01: three common US
- * barcodes were found as 13 digits with a leading zero and not as 12). So try
- * each form the scan could be stored as, together, and take the first match.
+ * barcodes were found as 13 digits with a leading zero and not as 12). So
+ * every form the scan could be stored as is asked, together, and every row
+ * whose own GTIN is the scanned one is read:
+ * - one ingredient statement among them: that record;
+ * - rows but no statement: the record without ingredients (a name, as before);
+ * - two different statements: the record without ingredients and `conflict`.
+ *   Which list is the pack's can't be known, so neither is used, and the
+ *   lookup does not go on to a weaker source;
+ * - any request failed: null. An unanswered form could hold the other list.
  */
 async function lookupUSDA(barcode) {
-  const core = gtinCore(barcode);
-  if (!core) return null;
-  const forms = [...new Set([String(barcode), ...[12, 13, 14].filter((n) => core.length <= n).map((n) => core.padStart(n, '0'))])];
-  const results = await Promise.all(forms.map((form) => lookupUSDAForm(form, core)));
-  return results.find(Boolean) ?? null;
+  const target = gtin14(String(barcode));
+  if (!target) return null;
+  // The same GTIN written in 14, 13 and 12 digits (where the zeros allow).
+  const forms = [target, ...(target.startsWith('0') ? [target.slice(1)] : []), ...(target.startsWith('00') ? [target.slice(2)] : [])];
+  const signal = AbortSignal.timeout(USDA_LOOKUP_TIMEOUT_MS);
+  const answers = await Promise.all(forms.map((form) => lookupUSDAForm(form, target, signal)));
+  if (answers.some((rows) => rows === null)) return null;
+  const rows = answers.flat();
+  if (rows.length === 0) return null;
+
+  const record = (food, extra) => ({
+    source: 'usda',
+    product_name: food.description || food.brandName,
+    ingredients_text: undefined,
+    allergens_tags: null, // USDA doesn't have structured allergen tags
+    traces_tags: null,
+    labels_tags: null,
+    brand: food.brandName,
+    ...extra,
+  });
+  const withList = rows.filter((food) => sameList(food.ingredients));
+  if (withList.length === 0) return record(rows[0]);
+  if (new Set(withList.map((food) => sameList(food.ingredients))).size > 1) {
+    console.warn('USDA holds different ingredient lists for one GTIN; using neither');
+    return record(withList[0], { conflict: true });
+  }
+  return record(withList[0], { ingredients_text: withList[0].ingredients });
 }
 
-async function lookupUSDAForm(barcode, core) {
+/** Rows of one search whose GTIN is `target`; null when the request failed. */
+async function lookupUSDAForm(form, target, signal) {
   try {
-    const url = `${USDA_API}?query=${barcode}&dataType=Branded&pageSize=5&api_key=${process.env.USDA_API_KEY}`;
+    const url = `${USDA_API}?query=${form}&dataType=Branded&pageSize=5&api_key=${process.env.USDA_API_KEY}`;
 
     const response = await fetch(url, {
       headers: {
         'User-Agent': 'GlutenOrNot/1.0 (https://glutenornot.com)',
       },
-      signal: AbortSignal.timeout(EXTERNAL_FETCH_TIMEOUT_MS),
+      signal,
     });
 
     if (!response.ok) {
@@ -594,28 +661,10 @@ async function lookupUSDAForm(barcode, core) {
     }
 
     const data = await response.json();
-
-    if (!data.foods || data.foods.length === 0) {
-      return null;
-    }
-
-    // The search is full-text: a hit is only this product if its own GTIN is
-    // the scanned code, leading zeros aside. A hit with no GTIN, or another
-    // one, is a different item and is never used.
-    const food = data.foods.find((f) => f?.gtinUpc && gtinCore(f.gtinUpc) === core);
-    if (!food) {
-      return null;
-    }
-
-    return {
-      source: 'usda',
-      product_name: food.description || food.brandName,
-      ingredients_text: food.ingredients,
-      allergens_tags: null, // USDA doesn't have structured allergen tags
-      traces_tags: null,
-      labels_tags: null,
-      brand: food.brandName,
-    };
+    // The search is full-text: a row is only this product if its own GTIN is
+    // the scanned code. A row with no GTIN, a malformed one, or another one
+    // is a different item and is never used.
+    return (Array.isArray(data.foods) ? data.foods : []).filter((food) => gtin14(food?.gtinUpc) === target);
   } catch (error) {
     console.error('USDA lookup error:', error.message);
     return null;
@@ -1396,17 +1445,7 @@ function fastPathGate(product) {
   if (hasGlutenFreeLabelTag(labels)) return 'gf_label';
   // Any other gluten-related label, in any language ("senza glutine" isn't
   // caught by the English-only helpers), or one naming a grain ("contains wheat").
-  if (
-    adverseGlutenLabels(labels).length > 0 ||
-    unrecognizedGlutenLabels(labels).length > 0 ||
-    labels.some(
-      (tag) =>
-        typeof tag === 'string' &&
-        (GLUTEN_LABEL_WORD_PATTERN.test(stripAccents(normalizeTag(tag))) || GLUTEN_GRAIN_PATTERN.test(normalizeTag(tag)))
-    )
-  ) {
-    return 'label_text';
-  }
+  if (hasGlutenRelatedLabel(labels)) return 'label_text';
   // A gluten allergen tag nothing in the list explains: Claude gets the note.
   if (assessGlutenSignal(product)) return 'signal_note';
   return null;

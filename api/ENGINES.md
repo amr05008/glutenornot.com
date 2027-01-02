@@ -40,7 +40,7 @@ The two newer engines work on different axes, and that's what keeps this managea
 
 **Barcode:**
 
-1. The lookup waterfall runs: Open Food Facts → USDA → Nutritionix → UPCitemdb. A source that has the product with nothing to judge it by (no ingredients, no allergen tags) does not end the search: from an empty Open Food Facts record the lookup asks USDA and answers from USDA's record alone if it has an ingredient statement (never mixing the two, and never when the empty record carries a gluten label or a traces tag). A USDA record is never sent to Jev (`fastPathGate`: `source`).
+1. The lookup waterfall runs: Open Food Facts → USDA → Nutritionix → UPCitemdb. A source that has the product with nothing to judge it by (no ingredients, no allergen tags) does not end the search: from an empty Open Food Facts record the lookup asks USDA and answers from USDA's record alone if it has an ingredient statement (never mixing the two, and never when the empty record still says something about gluten: a gluten or grain label in any language, a traces tag, a malformed tag field, or a product name that suggests a gluten-grain food). USDA is asked only about 12- to 14-digit scans, in each digit form at once under one 3 s deadline; a row counts only if its own GTIN equals the scan padded to 14 digits. Two different ingredient lists for one GTIN, or any failed request, means USDA gives no ingredients. A USDA record is never sent to Jev (`fastPathGate`: `source`).
 2. If there's no product or no ingredient data, the code answers with no engine (`result_reason: missing_context`).
 3. Claude starts, through `callClaude`.
 4. At the same time, when `JEV_MODE` isn't `off` and the record passes the code gates, Jev is asked. The handler waits up to 800 ms for it.
