@@ -1624,6 +1624,18 @@ describe('analyze handler analytics', () => {
       );
     });
 
+    it('records the return-visit headers on the scan, and drops both when one is junk', async () => {
+      const cohort = { 'x-week-id': '3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b', 'x-first-week': 'before' };
+      stubScan(claudeSafe, ocr(NO_HEADING_TEXT));
+      await post(undefined, { 'x-client': 'ios', ...cohort });
+      expect(trackScan).toHaveBeenCalledWith(expect.objectContaining({ weekId: '3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b', firstWeek: 'before' }));
+
+      vi.clearAllMocks();
+      await post(undefined, { 'x-client': 'ios', ...cohort, 'x-first-week': '1999-01-04' });
+      expect(trackScan.mock.calls[0][0]).not.toHaveProperty('weekId');
+      expect(trackScan.mock.calls[0][0]).not.toHaveProperty('firstWeek');
+    });
+
     it('records list_heading_word true when a heading word sits mid-line', async () => {
       stubScan(claudeSafe, ocr(MERGED_HEADING_TEXT));
       const res = await post();

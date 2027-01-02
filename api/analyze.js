@@ -21,7 +21,7 @@ import {
   _setRateLimitMap,
   _getRateLimitMap,
 } from './_utils.js';
-import { trackScan, trackScanFailure, normalizeClient, normalizeAppVersion, normalizeRetakeAfter } from './_analytics.js';
+import { trackScan, trackScanFailure, normalizeClient, normalizeAppVersion, normalizeRetakeAfter, readCohort } from './_analytics.js';
 
 /**
  * Claude prompt for ingredient analysis
@@ -528,6 +528,8 @@ export default async function handler(req, res) {
   const platform = normalizeClient(req.headers['x-client']);
   const appVersion = normalizeAppVersion(req.headers['x-client-version']);
   const geo = getClientGeo(req);
+  // Return visits: the weekly token and first-scan week, on scan events only.
+  const cohort = readCohort(req.headers);
   // Decision 009: did this photo follow a retake screen? Validated against
   // the allowlist; anything else is dropped and never echoed. Read before the
   // rate-limit branch so a rate-limited retake is tagged too. It also caps a
@@ -537,7 +539,7 @@ export default async function handler(req, res) {
 
   if (!rateLimitResult.allowed) {
     res.setHeader('Retry-After', Math.ceil(rateLimitResult.resetIn / 1000));
-    await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'rate_limited', retakeAfter, ...geo });
+    await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'rate_limited', retakeAfter, ...cohort, ...geo });
     return res.status(429).json({
       error: 'Rate limit exceeded',
       message: `You've reached today's scan limit (${RATE_LIMIT}). Resets in ${formatTimeRemaining(rateLimitResult.resetIn)}.`
@@ -581,7 +583,7 @@ export default async function handler(req, res) {
     ocrChars = ocrText ? ocrText.trim().length : 0;
 
     if (!ocrText || ocrText.trim().length === 0) {
-      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'ocr_failed', imageKb, ocrChars, ocrMs, retakeAfter, ...geo });
+      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'ocr_failed', imageKb, ocrChars, ocrMs, retakeAfter, ...cohort, ...geo });
       return res.status(400).json({
         code: 'OCR_FAILED',
         error: 'OCR failed',
@@ -648,6 +650,7 @@ export default async function handler(req, res) {
       ocrMs,
       claudeMs,
       totalMs: Date.now() - startedAt,
+      ...cohort,
       ...geo,
     });
 
@@ -657,7 +660,7 @@ export default async function handler(req, res) {
     console.error('Analysis error:', error);
 
     if (error.message === 'OCR_EMPTY') {
-      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'ocr_failed', imageKb, ocrChars: 0, ocrMs, retakeAfter, ...geo });
+      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'ocr_failed', imageKb, ocrChars: 0, ocrMs, retakeAfter, ...cohort, ...geo });
       return res.status(400).json({
         code: 'OCR_FAILED',
         error: 'OCR failed',
@@ -667,12 +670,12 @@ export default async function handler(req, res) {
 
     if (error.name === 'ClaudeError') {
       console.error('Claude analysis failed:', describeClaudeError(error));
-      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'claude_error', imageKb, ocrChars, ocrMs, retakeAfter, ...geo });
+      await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'claude_error', imageKb, ocrChars, ocrMs, retakeAfter, ...cohort, ...geo });
       const { status, body } = claudeErrorResponse(error);
       return res.status(status).json(body);
     }
 
-    await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'server_error', imageKb, ocrChars, ocrMs, retakeAfter, ...geo });
+    await trackScanFailure({ ip: clientIP, platform, appVersion, method: 'ocr', reason: 'server_error', imageKb, ocrChars, ocrMs, retakeAfter, ...cohort, ...geo });
     return res.status(500).json({
       error: 'Internal server error',
       message: 'Something went wrong. Please try again.'

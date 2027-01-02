@@ -117,6 +117,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('return-visit headers (plans/return-visits-2026-12-23.md)', () => {
+  const cohort = { 'x-week-id': '3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b', 'x-first-week': 'before' };
+
+  it('records them on the scan, and never on the engine audit', async () => {
+    process.env.JEV_MODE = 'full';
+    stubFetch({ product: CLEAN_PRODUCT, jev: CLEAR, claude: CLAUDE_SAFE });
+    const res = await scan(cohort);
+    expect(res.statusCode).toBe(200);
+    expect(trackScan).toHaveBeenCalledWith(expect.objectContaining({ weekId: '3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b', firstWeek: 'before' }));
+    await vi.waitFor(() => expect(trackEngineAudit).toHaveBeenCalled());
+    expect(trackEngineAudit.mock.calls[0][0]).not.toHaveProperty('weekId');
+    expect(trackEngineAudit.mock.calls[0][0]).not.toHaveProperty('firstWeek');
+  });
+
+  it('records them on a not-found failure', async () => {
+    stubFetch({ product: null });
+    const res = await scan(cohort);
+    expect(res.statusCode).toBe(404);
+    expect(trackScanFailure).toHaveBeenCalledWith(expect.objectContaining({ reason: 'not_found', weekId: '3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b', firstWeek: 'before' }));
+  });
+});
+
 describe('JEV_MODE=off (the default): today\'s verdict path, plus the engine and timing fields', () => {
   it('never calls Jev, serves Claude, and records the timings', async () => {
     const fetchSpy = stubFetch({ product: CLEAN_PRODUCT, jev: CLEAR, claude: CLAUDE_SAFE });

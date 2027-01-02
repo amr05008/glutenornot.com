@@ -165,6 +165,21 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
   Coverage = settled ÷ all barcode scans with ingredient data; the bake-off
   predicts ~half for Open Food Facts records.
 - `app_version` — client build, from the `X-Client-Version` header.
+- `week_id`, `first_week` (both paths, also on `scan_failed`; iOS ≥ 1.5.3
+  only) — the return-visit values (`plans/return-visits-2026-12-23.md`).
+  Recorded together or not at all (`readCohort`, `api/_analytics.js`):
+  - `week_id`, from the `X-Week-Id` header: a random v4 UUID the app mints
+    and replaces every Monday (UTC). Counting distinct values gives a week's
+    active installs. It can't follow an install from one week to the next.
+  - `first_week`, from `X-First-Week`: the Monday (`YYYY-MM-DD`, UTC) of the
+    week the install made its first scan attempt, or `before` for an install
+    that already had scans when it updated to 1.5.3. Validated as a real
+    Monday between `FIRST_WEEK_FLOOR` and the server's current week, with a
+    day of clock slack; anything else drops both values.
+  - Neither is derived from the device or from anything scanned, and
+    `distinct_id` is still the IP hash. Not recorded on `barcode_recovery`,
+    `review_prompt` or `engine_audit`. A reinstall mints fresh values, so it
+    looks like a new install.
 
 **Request and response fields (decision 009).** `POST /api/analyze` accepts
 an optional `retake_after` in the JSON body (`{ image, retake_after }`),
@@ -495,9 +510,53 @@ What to do with the results:
 - **Query 3 large next to query 1:** revisit T8.
 - Then close the plan.
 
+## Return visits
+
+The reads for `week_id` and `first_week` (`plans/return-visits-2026-12-23.md`).
+An install is active in a week when it made a scan attempt, so every read uses
+both events. Filters: `event IN ('scan', 'scan_failed')`,
+`properties.week_id IS NOT NULL`, no `-rc` builds, no Cupertino, and
+`timestamp >=` the 1.5.3 public release time (`currentVersionReleaseDate`).
+Weeks start on Monday: `toStartOfWeek(timestamp, 1)`.
+
+```sql
+-- Week-1 return by cohort: of the installs that first scanned in a week, how
+-- many scanned again the week after
+SELECT properties.first_week AS cohort,
+  uniqIf(properties.week_id, toStartOfWeek(timestamp, 1) = toDate(cohort)) AS started,
+  uniqIf(properties.week_id, toStartOfWeek(timestamp, 1) = toDate(cohort) + 7) AS back_week1
+FROM events WHERE <filters> AND properties.first_week != 'before'
+GROUP BY cohort ORDER BY cohort
+
+-- New versus returning per week, and scans per returning install
+SELECT toStartOfWeek(timestamp, 1) AS wk,
+  uniqIf(properties.week_id, properties.first_week = toString(wk)) AS new_installs,
+  uniqIf(properties.week_id, properties.first_week != toString(wk)) AS returning,
+  countIf(event = 'scan' AND properties.first_week != toString(wk)) / returning AS scans_per_returning
+FROM events WHERE <filters> GROUP BY wk ORDER BY wk
+```
+
+**Both queries are unrun** (no client sends the values yet): check them
+against the first `-rc.smoke` events before trusting a number.
+
+How to read them:
+- **`before` installs count as returning**, which is right: they scanned
+  before 1.5.3. They never enter a week-1 cohort.
+- **The latest cohort's `back_week1` is incomplete** until its second week
+  ends. Drop the last two weeks from a return-rate read.
+- **Sample size.** At about 30 new installs a week, one cohort's return rate
+  is good to about ±15 points and four pooled cohorts to about ±8. Judging one
+  change (say 25% to 35%) needs roughly 325 installs on each side.
+- **People counts elsewhere still use `distinct_id`** (the IP hash), so they
+  stay continuous across the release. Don't mix the two in one ratio.
+- **What it can't answer:** anything that follows one install across weeks,
+  such as whether installs whose first scan failed come back less (decided
+  2026-12-23: the weekly token was chosen over a permanent install id to keep
+  the policy's "No device IDs").
+
 ## Privacy invariant
 
-**Never add the scanned barcode or product to these events.** The privacy policy promises "no record of what you scanned" — and a UPC resolves to a product name, so even the raw code is a record. The fast-path fields follow the same rule: `jev_via` names a code branch, and the templated explanation (which names the grain) never goes into an event. `meat_name` records only that the product-name check fired, never the name or the word that matched. Missed barcodes are visible only in ephemeral Vercel runtime logs. If a durable coverage metric is ever wanted, that's a deliberate privacy-policy amendment first, code second. The `barcode_recovery` `flow_id` is not an exception: it is random, minted per flow, and carries no product or device information — the recovery funnel is deliberately content-free.
+**Never add the scanned barcode or product to these events.** The privacy policy promises "no record of what you scanned" — and a UPC resolves to a product name, so even the raw code is a record. The fast-path fields follow the same rule: `jev_via` names a code branch, and the templated explanation (which names the grain) never goes into an event. `meat_name` records only that the product-name check fired, never the name or the word that matched. Missed barcodes are visible only in ephemeral Vercel runtime logs. If a durable coverage metric is ever wanted, that's a deliberate privacy-policy amendment first, code second. The `barcode_recovery` `flow_id` is not an exception: it is random, minted per flow, and carries no product or device information — the recovery funnel is deliberately content-free. Neither are the return-visit values: `week_id` is random and replaced weekly, `first_week` is a date, and both come from the app's own storage, never from a scan or the device.
 
 ## Excluding non-user traffic
 

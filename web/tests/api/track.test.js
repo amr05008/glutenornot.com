@@ -285,3 +285,26 @@ describe('POST /api/track — retake_after (decision 009)', () => {
     expect(trackScanFailure.mock.calls[0][0]).not.toHaveProperty('retakeAfter');
   });
 });
+
+describe('/api/track return-visit headers (plans/return-visits-2026-12-23.md)', () => {
+  const WEEK_ID = '3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b';
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _setBeaconRateLimitMap(new Map());
+  });
+
+  it('records the weekly token and first-scan week on a failure beacon', async () => {
+    const res = mockRes();
+    await handler({ method: 'POST', body: { method: 'ocr', reason: 'timeout' }, headers: { 'x-week-id': WEEK_ID, 'x-first-week': 'before' } }, res);
+    expect(res.statusCode).toBe(204);
+    expect(trackScanFailure).toHaveBeenCalledWith(expect.objectContaining({ weekId: WEEK_ID, firstWeek: 'before' }));
+  });
+
+  it('drops both when either is junk, and still records the beacon', async () => {
+    const res = mockRes();
+    await handler({ method: 'POST', body: { method: 'ocr', reason: 'timeout' }, headers: { 'x-week-id': 'my-phone', 'x-first-week': 'before' } }, res);
+    expect(res.statusCode).toBe(204);
+    expect(trackScanFailure.mock.calls[0][0]).not.toHaveProperty('weekId');
+    expect(trackScanFailure.mock.calls[0][0]).not.toHaveProperty('firstWeek');
+  });
+});
