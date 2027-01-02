@@ -952,6 +952,29 @@ describe('lookupProduct: an empty record is not an answer', () => {
       expect(asked.upcitemdb).toBe(0);
     });
 
+    // PR #71 round 5: a short scan was never put to USDA, so USDA hasn't
+    // ruled it out either.
+    it('a scan USDA cannot be asked about is not found, with no weaker source asked', async () => {
+      const saved = [process.env.NUTRITIONIX_APP_ID, process.env.NUTRITIONIX_API_KEY];
+      process.env.NUTRITIONIX_APP_ID = 'id';
+      process.env.NUTRITIONIX_API_KEY = 'key';
+      try {
+        const other = [];
+        vi.stubGlobal('fetch', vi.fn(async (url) => {
+          const u = String(url);
+          if (u.includes('openfoodfacts')) return { ok: true, json: async () => ({ status: 0 }) };
+          other.push(u);
+          return { ok: true, json: async () => ({ foods: [{ food_name: 'Crisps', nf_ingredient_statement: 'RICE, OIL, SALT.' }], code: 'OK', items: [] }) };
+        }));
+        expect(await lookupProduct('96385074')).toBeNull();
+        expect(other).toHaveLength(0);
+      } finally {
+        [process.env.NUTRITIONIX_APP_ID, process.env.NUTRITIONIX_API_KEY] = saved;
+        if (saved[0] === undefined) delete process.env.NUTRITIONIX_APP_ID;
+        if (saved[1] === undefined) delete process.env.NUTRITIONIX_API_KEY;
+      }
+    });
+
     it('goes on to UPCitemdb only when every USDA form answered that it is not there', async () => {
       const asked = route(async () => ({ ok: true, json: async () => ({ totalHits: 0, foods: [] }) }));
       const product = await lookupProduct('041565000272');

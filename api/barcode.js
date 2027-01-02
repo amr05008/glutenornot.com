@@ -478,6 +478,10 @@ async function lookupProduct(barcode) {
       console.warn('USDA did not answer in full; not falling back to a weaker source');
       return { source: 'usda', product_name: undefined, ingredients_text: undefined, allergens_tags: null, traces_tags: null, labels_tags: null };
     }
+    // A scan USDA can't be asked about (8 digits: EAN-8 or UPC-E, which can't
+    // be told apart here) hasn't been ruled out there either. Not found: the
+    // person is sent to the label, not to a weaker source.
+    if (usda.outcome !== 'no_match') return null;
   }
 
   // Try Nutritionix (if API keys are configured)
