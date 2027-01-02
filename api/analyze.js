@@ -21,6 +21,7 @@ import {
   _setRateLimitMap,
   _getRateLimitMap,
 } from './_utils.js';
+import { summarizeGeometry, checkListEndPosition } from './_listPosition.js';
 import { trackScan, trackScanFailure, normalizeClient, normalizeAppVersion, normalizeRetakeAfter, readCohort } from './_analytics.js';
 
 /**
@@ -392,6 +393,7 @@ const NO_END_BARCODE_HINT = ' Or try scanning the barcode.';
  * absence is strong evidence it was not.
  */
 function checkIngredientList(ocrText) {
+  // (Position is checked beside this, in shadow: listEndShadow below.)
   if (typeof ocrText !== 'string') return 'no_heading';
   const headings = [...ocrText.matchAll(INGREDIENT_HEADING_PATTERN)];
   if (headings.length === 0) return 'no_heading';
@@ -575,8 +577,9 @@ export default async function handler(req, res) {
     // Step 1: OCR with Google Cloud Vision
     const ocrStart = Date.now();
     let ocrText;
+    let ocrGeometry = null;
     try {
-      ocrText = await performOCR(image);
+      ({ text: ocrText, geometry: ocrGeometry } = await readPhoto(image));
     } finally {
       ocrMs = Date.now() - ocrStart; // known even when Vision throws
     }
@@ -647,6 +650,8 @@ export default async function handler(req, res) {
       retakeAfter,
       retakeWithheld,
       listHeadingWord: listGate === 'no_heading' ? hasHeadingWord(ocrText) : undefined,
+      // Shadow (plans/list-end-position-2027-01-01.md): enums, never content.
+      ...listEndShadow(ocrText, ocrGeometry),
       ocrMs,
       claudeMs,
       totalMs: Date.now() - startedAt,
@@ -690,7 +695,38 @@ const VISION_FETCH_TIMEOUT_MS = 10000;
 /**
  * Perform OCR using Google Cloud Vision API
  */
+/** Index just past the last ingredients heading in `text`, or -1. */
+function ingredientHeadingEnd(text) {
+  const last = [...String(text).matchAll(INGREDIENT_HEADING_PATTERN)].at(-1);
+  return last ? last.index + last[0].length : -1;
+}
+
+/**
+ * SHADOW: what the position check would say about this read, beside what the
+ * full-stop rule says, on every photo whose read has an ingredients heading
+ * (whatever the verdict). Changes nothing the person sees, and can never fail
+ * a scan.
+ */
+function listEndShadow(ocrText, geometry) {
+  try {
+    const textCheck = checkIngredientList(ocrText);
+    if (textCheck === 'no_heading') return {};
+    return {
+      listEndStop: textCheck === null,
+      listEndPosition: checkListEndPosition(geometry, ingredientHeadingEnd),
+    };
+  } catch {
+    return {};
+  }
+}
+
+/** The read's text alone (the long-standing contract; tests and evals use it). */
 async function performOCR(base64Image) {
+  return (await readPhoto(base64Image)).text;
+}
+
+/** The read's text plus where its paragraphs sit (api/_listPosition.js). */
+async function readPhoto(base64Image) {
   const apiKey = process.env.GOOGLE_CLOUD_VISION_API_KEY;
 
   if (!apiKey) {
@@ -737,8 +773,15 @@ async function performOCR(base64Image) {
     throw new Error('OCR_EMPTY');
   }
 
-  // First annotation contains the full text
-  return textAnnotations[0].description;
+  // First annotation contains the full text. The geometry is best-effort:
+  // a response without it still reads.
+  let geometry = null;
+  try {
+    geometry = summarizeGeometry(data.responses[0]);
+  } catch {
+    geometry = null;
+  }
+  return { text: textAnnotations[0].description, geometry };
 }
 
 /**
@@ -856,6 +899,8 @@ export {
   applySafeVerdictFloor,
   MIN_OCR_CHARS_FOR_SAFE,
   checkIngredientList,
+  listEndShadow,
+  ingredientHeadingEnd,
   applyIngredientListGate,
   retakeReasonFor,
   hasHeadingWord,

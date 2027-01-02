@@ -14,14 +14,16 @@
  * --packs   packs to read per prefix, in barcode order (default 60)
  * --word    keep only reads that contain this text, any case (default "ingr")
  *
- * Prints [{ source, gate, text }] and a tally on stderr. `source` opens the
+ * Prints [{ source, gate, position, text }] (`position` is the shadow check of
+ * api/_listPosition.js) and a tally on stderr. `source` opens the
  * photo: https://openfoodfacts-images.s3.eu-west-3.amazonaws.com/data/<source>.jpg
  * LOOK AT THE PHOTO before pinning a read: only the photo says whether the list
  * was whole. Photos and text are CC BY-SA 3.0, credit Open Food Facts.
  */
 import { gunzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
-import { checkIngredientList } from '../api/analyze.js';
+import { checkIngredientList, ingredientHeadingEnd } from '../api/analyze.js';
+import { summarizeGeometry, checkListEndPosition } from '../api/_listPosition.js';
 
 const BUCKET = 'https://openfoodfacts-images.s3.eu-west-3.amazonaws.com';
 const CONCURRENCY = 16;
@@ -69,7 +71,7 @@ await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
       const response = JSON.parse(gunzipSync(await get(`${BUCKET}/${key}`))).responses?.[0];
       const text = response?.fullTextAnnotation?.text ?? '';
       if (!text.toLowerCase().includes(opts.word.toLowerCase())) continue;
-      reads.push({ source: key.slice('data/'.length, -'.json.gz'.length), gate: checkIngredientList(text), text });
+      reads.push({ source: key.slice('data/'.length, -'.json.gz'.length), gate: checkIngredientList(text), position: checkListEndPosition(summarizeGeometry(response), ingredientHeadingEnd), text });
     } catch {
       failed += 1;
     }
@@ -78,5 +80,7 @@ await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
 
 reads.sort((a, b) => a.source.localeCompare(b.source));
 const tally = Object.groupBy(reads, (r) => r.gate ?? 'passes');
+const cross = Object.groupBy(reads.filter((r) => r.gate !== 'no_heading'), (r) => `${r.gate ?? 'passes'} / ${r.position}`);
+console.error('full-stop rule / position (shadow):', Object.fromEntries(Object.entries(cross).map(([k, v]) => [k, v.length])));
 console.error(`${reads.length} reads:`, Object.fromEntries(Object.entries(tally).map(([k, v]) => [k, v.length])), failed ? `(${failed} failed)` : '');
 console.log(JSON.stringify(reads, null, 2));
