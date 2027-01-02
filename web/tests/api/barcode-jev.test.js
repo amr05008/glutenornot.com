@@ -560,7 +560,7 @@ describe('an empty Open Food Facts record rescued by USDA (plans/usda-fall-throu
     expect(calls(spy, 'anthropic')).toHaveLength(1);
     // The prompt got USDA's ingredients and the no-allergen-data caveat's source.
     expect(String(calls(spy, 'anthropic')[0][1].body)).toContain('RICE, SUNFLOWER OIL, SEA SALT.');
-    expect(trackScan).toHaveBeenCalledWith(expect.objectContaining({ dataSource: 'usda', primaryEmpty: true, engine: 'claude', hadIngredientData: true }));
+    expect(trackScan).toHaveBeenCalledWith(expect.objectContaining({ dataSource: 'usda', primaryEmpty: 'rescued', engine: 'claude', hadIngredientData: true }));
   });
 
   it('with nothing in USDA the dead end is unchanged, and is counted', async () => {
@@ -568,6 +568,6 @@ describe('an empty Open Food Facts record rescued by USDA (plans/usda-fall-throu
     const res = await scan();
     expect(res.body).toMatchObject({ verdict: 'caution', caution_reason: 'incomplete', result_reason: 'missing_context', data_source: 'openfoodfacts' });
     expect(calls(spy, 'anthropic')).toHaveLength(0);
-    expect(trackScan).toHaveBeenCalledWith(expect.objectContaining({ dataSource: 'openfoodfacts', primaryEmpty: true, hadIngredientData: false }));
+    expect(trackScan).toHaveBeenCalledWith(expect.objectContaining({ dataSource: 'openfoodfacts', primaryEmpty: 'no_match', hadIngredientData: false }));
   });
 });

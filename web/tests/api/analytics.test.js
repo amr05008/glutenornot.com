@@ -891,10 +891,13 @@ describe('trackEngineAudit and runAfterResponse (off the response path)', () => 
 });
 
 describe('primary_empty (USDA fall-through)', () => {
-  it('is recorded only when true', () => {
-    expect(buildScanProperties({ method: 'barcode', verdict: 'safe', primaryEmpty: true })).toMatchObject({ primary_empty: true });
-    expect(buildScanProperties({ method: 'barcode', verdict: 'safe', primaryEmpty: false })).not.toHaveProperty('primary_empty');
-    expect(buildScanProperties({ method: 'barcode', verdict: 'safe', primaryEmpty: '012345678905' })).not.toHaveProperty('primary_empty');
-    expect(buildScanProperties({ method: 'barcode', verdict: 'safe' })).not.toHaveProperty('primary_empty');
+  it('records a known outcome and nothing else', () => {
+    const props = (primaryEmpty) => buildScanProperties({ method: 'barcode', verdict: 'safe', primaryEmpty });
+    for (const outcome of ['rescued', 'blocked', 'no_match', 'withheld', 'incomplete', 'unsupported', 'no_key']) {
+      expect(props(outcome)).toMatchObject({ primary_empty: outcome });
+    }
+    expect(props(true)).not.toHaveProperty('primary_empty');
+    expect(props('012345678905')).not.toHaveProperty('primary_empty');
+    expect(props(undefined)).not.toHaveProperty('primary_empty');
   });
 });

@@ -445,16 +445,16 @@ async function lookupProduct(barcode) {
   // ingredient statement. Sources are never mixed: the gluten-free-label rule
   // reads tags as a claim about the whole record.
   if (offResult) {
-    const empty = { ...offResult, primaryEmpty: true };
-    // Fail closed: switching source would drop a package statement this
-    // record carries (a gluten label of any kind, or a traces tag).
-    if (carriesGlutenStatement(offResult) || !process.env.USDA_API_KEY) return empty;
-    const usdaResult = await lookupUSDA(barcode);
-    if (usdaResult && String(usdaResult.ingredients_text ?? '').trim()) {
+    const stay = (why) => ({ ...offResult, primaryEmpty: why });
+    // Fail closed: switching source would drop whatever this record says.
+    if (blocksSourceSwitch(offResult)) return stay('blocked');
+    if (!process.env.USDA_API_KEY) return stay('no_key');
+    const usda = await queryUSDA(barcode);
+    if (usda.outcome === 'match') {
       console.log('Open Food Facts record empty; found ingredients in USDA FoodData Central');
-      return { ...usdaResult, primaryEmpty: true };
+      return { ...usda.record, primaryEmpty: 'rescued' };
     }
-    return empty;
+    return stay(usda.outcome);
   }
 
   // Try USDA FoodData Central (if API key is configured)
@@ -568,20 +568,20 @@ function hasGlutenRelatedLabel(labels) {
 }
 
 /**
- * Does an otherwise empty record still say something about gluten? If so the
- * lookup must not switch source, because the other source's record would
- * reach Claude without it. Fails closed: a tag field that isn't a clean list
- * of strings counts as a statement, and so does a product name that suggests
- * a gluten-grain food ("Whole Wheat Crisps"), which a USDA record under
- * another name would hide.
+ * May the lookup leave this otherwise empty record for another source? Only
+ * when the record says nothing at all beyond a name: no label of any kind, no
+ * traces tag, and a name that doesn't suggest a gluten-grain food. The other
+ * source's record reaches Claude without any of it, so anything here could be
+ * the package's own statement. A vocabulary of "gluten-related" labels was
+ * tried and leaked twice in review (en:contains-wholewheat,
+ * de:enthaelt-dinkelmehl); a record with any label stays where it is.
+ * Fails closed on a tag field that isn't a list.
  */
-function carriesGlutenStatement(product) {
-  const clean = (tags) => tags == null || (Array.isArray(tags) && tags.every((t) => typeof t === 'string'));
-  if (!clean(product.labels_tags) || !clean(product.traces_tags) || !clean(product.allergens_tags)) return true;
-  const labels = product.labels_tags ?? [];
-  return hasGlutenFreeLabelTag(labels)
-    || hasGlutenRelatedLabel(labels)
-    || (product.traces_tags ?? []).length > 0
+function blocksSourceSwitch(product) {
+  const empty = (tags) => tags == null || (Array.isArray(tags) && tags.length === 0);
+  return !empty(product.labels_tags)
+    || !empty(product.traces_tags)
+    || !empty(product.allergens_tags)
     || nameSuggestsGluten(product.product_name);
 }
 
@@ -589,6 +589,7 @@ function carriesGlutenStatement(product) {
 // is the most USDA can add to a lookup; it leaves the rest of the app's 30 s
 // for Claude.
 const USDA_LOOKUP_TIMEOUT_MS = 3000;
+const USDA_PAGE_SIZE = 10;
 
 // A GTIN as USDA and the app exchange it: 12 (UPC-A), 13 (EAN-13) or 14
 // digits, compared left-padded to 14. Anything else is not comparable: an
@@ -598,55 +599,72 @@ const gtin14 = (code) => (typeof code === 'string' && /^\d{12,14}$/.test(code) ?
 const sameList = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /**
- * Look up a product in USDA FoodData Central
+ * Ask USDA FoodData Central about a scan.
  * Requires USDA_API_KEY env var (free at https://fdc.nal.usda.gov/api-key-signup/)
  *
  * USDA's search matches only the exact digits it stores, and it stores 12-,
  * 13- and 14-digit forms of the same code (probe 2027-01-01: three common US
  * barcodes were found as 13 digits with a leading zero and not as 12). So
  * every form the scan could be stored as is asked, together, and every row
- * whose own GTIN is the scanned one is read:
- * - one ingredient statement among them: that record;
- * - rows but no statement: the record without ingredients (a name, as before);
- * - two different statements: the record without ingredients and `conflict`.
- *   Which list is the pack's can't be known, so neither is used, and the
- *   lookup does not go on to a weaker source;
- * - any request failed: null. An unanswered form could hold the other list.
+ * whose own GTIN is the scanned one is read.
+ *
+ * The answer carries ingredients only when the whole picture was seen and it
+ * is one picture: every request succeeded with a well-formed, untruncated
+ * page, and every matching row that has an ingredient statement has the same
+ * one. Outcomes:
+ * - `match`: the record, ingredients included.
+ * - `withheld`: the product is in USDA but its ingredients can't be trusted
+ *   here (two different lists, none at all, or a request failed or was cut
+ *   short so another list may exist). A name-only record. It still ENDS the
+ *   lookup: a product USDA knows is never handed to a weaker source.
+ * - `no_match`: every request answered in full and none has the product.
+ * - `incomplete`: nothing matched, but not every request answered.
+ * - `unsupported`: the scan isn't 12 to 14 digits.
+ * Every matching row's name is kept (joined), so a name that says more than
+ * another ("Whole Wheat Crisps" beside "Crisps") still reaches Claude.
  */
-async function lookupUSDA(barcode) {
+async function queryUSDA(barcode) {
   const target = gtin14(String(barcode));
-  if (!target) return null;
+  if (!target) return { outcome: 'unsupported', record: null };
   // The same GTIN written in 14, 13 and 12 digits (where the zeros allow).
   const forms = [target, ...(target.startsWith('0') ? [target.slice(1)] : []), ...(target.startsWith('00') ? [target.slice(2)] : [])];
   const signal = AbortSignal.timeout(USDA_LOOKUP_TIMEOUT_MS);
   const answers = await Promise.all(forms.map((form) => lookupUSDAForm(form, target, signal)));
-  if (answers.some((rows) => rows === null)) return null;
-  const rows = answers.flat();
-  if (rows.length === 0) return null;
+  const complete = answers.every((a) => a.complete);
+  const rows = answers.flatMap((a) => a.rows);
+  if (rows.length === 0) return { outcome: complete ? 'no_match' : 'incomplete', record: null };
 
-  const record = (food, extra) => ({
+  const names = [...new Set(rows.map((food) => food.description || food.brandName).filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim()))];
+  const record = {
     source: 'usda',
-    product_name: food.description || food.brandName,
+    product_name: names.join(' / ') || undefined,
     ingredients_text: undefined,
     allergens_tags: null, // USDA doesn't have structured allergen tags
     traces_tags: null,
     labels_tags: null,
-    brand: food.brandName,
-    ...extra,
-  });
-  const withList = rows.filter((food) => sameList(food.ingredients));
-  if (withList.length === 0) return record(rows[0]);
-  if (new Set(withList.map((food) => sameList(food.ingredients))).size > 1) {
-    console.warn('USDA holds different ingredient lists for one GTIN; using neither');
-    return record(withList[0], { conflict: true });
+    brand: rows.find((food) => typeof food.brandName === 'string')?.brandName,
+  };
+  const lists = rows.filter((food) => sameList(food.ingredients));
+  const oneList = lists.length > 0 && new Set(lists.map((food) => sameList(food.ingredients))).size === 1;
+  if (!complete || !oneList) {
+    console.warn('USDA has the product but its ingredients are withheld:', !complete ? 'an incomplete answer' : lists.length ? 'different lists for one GTIN' : 'no ingredient statement');
+    return { outcome: 'withheld', record };
   }
-  return record(withList[0], { ingredients_text: withList[0].ingredients });
+  return { outcome: 'match', record: { ...record, ingredients_text: lists[0].ingredients } };
 }
 
-/** Rows of one search whose GTIN is `target`; null when the request failed. */
+/** The record USDA gives for a scan (ingredients or name only), or null. */
+async function lookupUSDA(barcode) {
+  return (await queryUSDA(barcode)).record;
+}
+
+/**
+ * One search. `rows`: those whose GTIN is `target`. `complete`: the request
+ * succeeded, the payload was well formed and the page held every hit.
+ */
 async function lookupUSDAForm(form, target, signal) {
   try {
-    const url = `${USDA_API}?query=${form}&dataType=Branded&pageSize=5&api_key=${process.env.USDA_API_KEY}`;
+    const url = `${USDA_API}?query=${form}&dataType=Branded&pageSize=${USDA_PAGE_SIZE}&api_key=${process.env.USDA_API_KEY}`;
 
     const response = await fetch(url, {
       headers: {
@@ -657,17 +675,24 @@ async function lookupUSDAForm(form, target, signal) {
 
     if (!response.ok) {
       console.error('USDA API error:', response.status);
-      return null;
+      return { rows: [], complete: false };
     }
 
     const data = await response.json();
+    if (!data || !Array.isArray(data.foods)) {
+      console.error('USDA API answered without a foods list');
+      return { rows: [], complete: false };
+    }
     // The search is full-text: a row is only this product if its own GTIN is
     // the scanned code. A row with no GTIN, a malformed one, or another one
     // is a different item and is never used.
-    return (Array.isArray(data.foods) ? data.foods : []).filter((food) => gtin14(food?.gtinUpc) === target);
+    const rows = data.foods.filter((food) => gtin14(food?.gtinUpc) === target);
+    // More hits than the page holds: an unseen row could be this product too.
+    const truncated = Number(data.totalHits) > data.foods.length || Number(data.totalPages) > 1;
+    return { rows, complete: !truncated };
   } catch (error) {
     console.error('USDA lookup error:', error.message);
-    return null;
+    return { rows: [], complete: false };
   }
 }
 
