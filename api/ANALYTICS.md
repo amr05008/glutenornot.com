@@ -31,6 +31,19 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
   (its own 429, a 403 or a 400); the `Claude fast mode refused` log line
   confirms it. Absent when the reply didn't say, on Jev-served scans, and
   before decision 010's deploy. Split `claude_ms` reads by it.
+- `primary_empty` (barcode only, present only when it happened) — Open Food
+  Facts had the product with no ingredients and no allergen tags, and what the
+  USDA fall-through did (`plans/usda-fall-through-2027-01-01.md`). Before
+  2027-01 such a record ended the lookup: 117 of 452 barcode scans in the 30
+  days to 2027-01-01. Values: `rescued` (answered from USDA's record alone),
+  `blocked` (the empty record carried a label, a traces tag or a name that
+  suggests a gluten-grain food, so the source was not switched), `no_match`
+  (USDA doesn't have it), `withheld` (USDA has it, but with two different
+  ingredient lists, none, or an incomplete answer), `incomplete` (USDA didn't
+  fully answer and nothing matched), `unsupported` (not a 12- to 14-digit
+  scan), `no_key`. The rescue rate is `rescued` over all of them; a high
+  `blocked` share is the cost of refusing every label, and `incomplete` is
+  USDA trouble. An enum, never the barcode.
 - `had_ingredient_data` (barcode only)
 - `image_kb`, `ocr_chars` (OCR only — capture metrics; counts only, never content)
 - `gf_claim_present` (OCR only) — boolean: the OCR text carried a gluten-free

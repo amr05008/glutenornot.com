@@ -22,7 +22,9 @@
 //      text only), the engine/fast-path scan fields and the engine_audit event (decision 007).
 // v15: privacy policy discloses claude_speed (whether the analysis ran in Claude's
 //      faster mode, decision 010).
-const CACHE_NAME = 'glutenornot-v15';
+// v16: privacy policy discloses the weekly return-visit identifier (PR #66) and that an
+//      empty product record is looked up in other databases (USDA fall-through).
+const CACHE_NAME = 'glutenornot-v16';
 
 // Files to cache for offline use
 const PRECACHE_FILES = [
