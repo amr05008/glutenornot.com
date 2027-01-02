@@ -254,7 +254,9 @@ export default async function handler(req, res) {
         verdict: 'caution',
         flagged_ingredients: [],
         allergen_warnings: [],
-        explanation: `Found "${displayName || 'Unknown product'}" but no ingredient data is available. Try scanning the ingredient label instead.`,
+        explanation: displayName
+          ? `Found "${displayName}" but no ingredient data is available. Try scanning the ingredient label instead.`
+          : 'No ingredient data is available for this product. Try scanning the ingredient label instead.',
         confidence: 'low',
         caution_reason: 'incomplete',
         product_name: displayName || null,
@@ -464,10 +466,17 @@ async function lookupProduct(barcode) {
 
   // Try USDA FoodData Central (if API key is configured)
   if (process.env.USDA_API_KEY) {
-    const usdaResult = await lookupUSDA(barcode);
-    if (usdaResult) {
+    const usda = await queryUSDA(barcode);
+    if (usda.record) {
       console.log('Found product in USDA FoodData Central');
-      return usdaResult;
+      return usda.record;
+    }
+    // USDA didn't finish answering. It may hold this product, wheat and all,
+    // so the lookup stops here with nothing, and the person is sent to the
+    // label. Only a completed "not there" goes on to a weaker source.
+    if (usda.outcome === 'incomplete') {
+      console.warn('USDA did not answer in full; not falling back to a weaker source');
+      return { source: 'usda', product_name: undefined, ingredients_text: undefined, allergens_tags: null, traces_tags: null, labels_tags: null };
     }
   }
 
@@ -700,7 +709,7 @@ async function lookupUSDAForm(form, target, signal) {
     // full is known to be the last.
     const hits = data.totalHits;
     const counted = Number.isInteger(hits) && hits >= 0;
-    const allHere = counted ? hits <= data.foods.length : hits === undefined && data.foods.length < USDA_PAGE_SIZE;
+    const allHere = counted ? hits === data.foods.length : hits === undefined && data.foods.length < USDA_PAGE_SIZE;
     return { rows, complete: allHere && !(Number(data.totalPages) > 1) };
   } catch (error) {
     console.error('USDA lookup error:', error.message);
@@ -1024,6 +1033,8 @@ function assessGlutenSignal(product) {
 /**
  * Build a text summary of ingredient data for Claude
  */
+const oneLine = (text) => String(text).replace(/[\r\n\u000b\u000c\u0085\u2028\u2029]+/g, ' ');
+
 function buildIngredientContext(product) {
   const parts = [];
 
@@ -1032,12 +1043,15 @@ function buildIngredientContext(product) {
     ? `${product.brand} - ${product.product_name}`
     : product.product_name;
 
+  // Every field is one line of the block. A name or list with a line break in
+  // it could otherwise start a line of its own that reads as another field
+  // ("Certifications: …"), which the prompt trusts (PR #71 review).
   if (displayName) {
-    parts.push(`Product: ${displayName}`);
+    parts.push(`Product: ${oneLine(displayName)}`);
   }
 
   if (product.ingredients_text) {
-    parts.push(`Ingredients: ${product.ingredients_text}`);
+    parts.push(`Ingredients: ${oneLine(product.ingredients_text)}`);
   }
 
   if (product.allergens_tags && product.allergens_tags.length > 0) {
