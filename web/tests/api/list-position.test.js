@@ -83,6 +83,28 @@ describe('checkListEndPosition', () => {
     expect(check(turn(vision({ height: 560, paragraphs: [LIST, BESIDE] })))).toBe('at_edge');
   });
 
+  it('a tilted list whose far bottom corner touches the frame is at_edge', () => {
+    // PR #70 review: the two bottom corners tie along the reading direction;
+    // one has room, the other is at the edge.
+    const g = {
+      width: 1000,
+      height: 1000,
+      paragraphs: [
+        { text: 'Ingredients: sugar, water, corn starch\ncarnauba wax', box: [{ x: 76, y: 963 }, { x: 396, y: 723 }, { x: 420, y: 755 }, { x: 100, y: 995 }], lineHeight: 20 },
+        { text: 'Nutrition Facts', box: [{ x: 428, y: 699 }, { x: 588, y: 579 }, { x: 600, y: 595 }, { x: 440, y: 715 }], lineHeight: 20 },
+      ],
+    };
+    expect(checkListEndPosition(g, ingredientHeadingEnd)).toBe('at_edge');
+  });
+
+  it('unknown when the read has a heading no paragraph holds', () => {
+    // Vision put "Ingredients" and its list in separate paragraphs: the text
+    // check sees two headings, the geometry one. Never a partial answer.
+    const g = summarizeGeometry(vision({ paragraphs: [LIST, BESIDE, BELOW] }));
+    expect(checkListEndPosition(g, ingredientHeadingEnd, 1)).toBe('in_frame');
+    expect(checkListEndPosition(g, ingredientHeadingEnd, 2)).toBe('unknown');
+  });
+
   it('with two headings the worst answer wins', () => {
     const second = { lines: ['Ingrédients : sucre, eau,'], x: 100, y: 800 };
     expect(check(vision({ paragraphs: [LIST, BESIDE, second, { ...BESIDE, y: 800 }] }))).toBe('open');
@@ -115,13 +137,16 @@ describe('real Vision geometry (maintainer\'s own label photos)', () => {
   });
 
   // The test that matters: the same photos cropped at the bottom, through the
-  // ingredient list, at three heights each.
-  it.each(cuts.map((c) => [c.id, c]))('%s: a list cut by the frame is never in_frame', (_id, c) => {
+  // heading's paragraph, at three heights each. Vision's paragraph can hold
+  // more than the list, so some crops keep the whole list: either way, a frame
+  // that ends this close under the text is never in_frame.
+  it.each(cuts.map((c) => [c.id, c]))('%s: cropped through the list paragraph is never in_frame', (_id, c) => {
     expect(answer(c)).not.toBe('in_frame');
   });
 
-  it('catches cut lists the full-stop rule lets through', () => {
-    // A full stop above the cut vouches for the list today (decision 005's known leak).
+  it('calls every crop that still passes the full-stop rule at_edge', () => {
+    // Some are real cuts a full stop above the cut vouched for (decision 005's
+    // known leak); some kept the whole list. Not counted apart here.
     const leaked = cuts.filter((c) => c.fullStop === null);
     expect(leaked.length).toBeGreaterThan(0);
     for (const c of leaked) expect(answer(c)).toBe('at_edge');

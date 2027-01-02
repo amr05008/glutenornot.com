@@ -135,14 +135,15 @@ function checkHeading(geometry, heading, headingEnd) {
     return narrower > 0 && overlap >= 0.2 * narrower && range(p.box, down)[1] >= hTop;
   });
 
-  // The lowest corner of anything in the column.
-  let lowest = null;
+  // The least room under any paragraph in the column. Both bottom corners of
+  // each: on a tilted photo they tie along the reading direction, and one can
+  // sit at the frame's edge while the other has room to spare.
+  let room = Infinity;
   for (const p of column) {
-    for (const v of p.box) {
-      if (!lowest || dot(v, down) > dot(lowest, down)) lowest = v;
+    for (const v of [p.box[2], p.box[3]]) {
+      room = Math.min(room, distanceToEdge(v, down, geometry.width, geometry.height));
     }
   }
-  const room = distanceToEdge(lowest, down, geometry.width, geometry.height);
   if (room < EDGE_CLEARANCE_LINES * lineHeight) return 'at_edge';
 
   // The bottom is in frame. Walk from the heading's paragraph through any
@@ -184,12 +185,15 @@ function checkHeading(geometry, heading, headingEnd) {
  * @param {ReturnType<typeof summarizeGeometry>} geometry
  * @param {(text: string) => number} headingEnd index just past the last
  *   ingredients heading in a paragraph's text, or -1 when it has none
+ * @param {number} [expectedHeadings] how many headings the whole read has. A
+ *   heading Vision split across paragraphs is found in the text but not here;
+ *   when the counts differ the answer is `unknown`, never a partial one.
  * @returns {'in_frame'|'at_edge'|'open'|'side'|'unknown'} `unknown` when there is no
  *   geometry, no paragraph holds a heading, or a heading can't be oriented.
  *   With several headings every one must be in frame (a complete first list
  *   must not vouch for a cut second one); the worst answer wins.
  */
-export function checkListEndPosition(geometry, headingEnd) {
+export function checkListEndPosition(geometry, headingEnd, expectedHeadings) {
   if (!geometry || typeof headingEnd !== 'function') return 'unknown';
   const answers = [];
   for (const p of geometry.paragraphs) {
@@ -197,6 +201,7 @@ export function checkListEndPosition(geometry, headingEnd) {
     if (end >= 0) answers.push(checkHeading(geometry, p, end));
   }
   if (answers.length === 0) return 'unknown';
+  if (expectedHeadings != null && answers.length !== expectedHeadings) return 'unknown';
   for (const worst of ['unknown', 'at_edge', 'open', 'side']) {
     if (answers.includes(worst)) return worst;
   }

@@ -713,7 +713,7 @@ function listEndShadow(ocrText, geometry) {
     if (textCheck === 'no_heading') return {};
     return {
       listEndStop: textCheck === null,
-      listEndPosition: checkListEndPosition(geometry, ingredientHeadingEnd),
+      listEndPosition: checkListEndPosition(geometry, ingredientHeadingEnd, [...ocrText.matchAll(INGREDIENT_HEADING_PATTERN)].length),
     };
   } catch {
     return {};

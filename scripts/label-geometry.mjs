@@ -4,8 +4,10 @@
  * plans/list-end-position-2027-01-01.md) from the maintainer's own label
  * photos in test-cases/ (gitignored). For each photo: one upright read of the
  * whole frame, then reads of the same photo cropped at the bottom, through the
- * ingredient list at several heights and just under it. The crops are the
- * point: a list cut by the frame must never come back `in_frame`.
+ * heading's paragraph at several heights and just under it. The crops are the
+ * point: a list cut by the frame must never come back `in_frame`. (Vision's
+ * paragraph can hold more than the list, so a crop "through" it sometimes
+ * keeps the whole list: `through` marks the attempt, not a verified cut.)
  *
  *   GOOGLE_CLOUD_VISION_API_KEY=… node scripts/label-geometry.mjs test-cases/IMG_*.HEIC > web/tests/fixtures/real-label-geometry.json
  *
@@ -109,7 +111,7 @@ for (const photo of process.argv.slice(2)) {
     // Top `keep` rows. (sips can only crop about the centre.)
     ffmpeg('-i', base, '-vf', `crop=${width}:${keep}:0:0`, '-q:v', '5', file);
     const cut = await read(file);
-    cases.push({ id: `${id}-${name}`, capture: through ? 'bottom cropped off through the list' : 'cropped just under the heading paragraph', through, fullStop: checkIngredientList(cut.text), geometry: compact(cut.geometry) });
+    cases.push({ id: `${id}-${name}`, capture: through ? "bottom cropped off through the heading's paragraph" : 'cropped just under the heading paragraph', through, fullStop: checkIngredientList(cut.text), geometry: compact(cut.geometry) });
   }
 }
 console.error(`${cases.length} reads, ${calls} Vision calls`);

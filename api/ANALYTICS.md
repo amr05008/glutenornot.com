@@ -51,8 +51,10 @@ Which engine answered a scan, and how Jev, Claude direct and the OpenRouter fall
   `unknown` (no usable positions). `list_end_stop`: what today's full-stop rule said.
   Neither changes a verdict. Enums and a boolean, never coordinates or text.
   The read: among `list_gate = 'no_end'`, the share `in_frame` is what the
-  change would release; among `list_end_stop = true`, the share `at_edge` is
-  what making position required would hold back.
+  change would release. For what making position required would hold back,
+  count `verdict = 'safe'` label scans with `list_end_stop = true` whose
+  position is not `in_frame`, by value. Both are frequencies: neither says
+  whether an unseen ingredient was safe.
 - `list_gate` (OCR only, present only when it fired) — why a Claude `safe` on a
   label was delivered as `caution` because the ingredient list looked cut off:
   `no_heading` (no "Ingredients:"-style heading in the read — the start of the
