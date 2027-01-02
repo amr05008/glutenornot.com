@@ -290,7 +290,7 @@ Sanity check the JS before building:
 
 ```bash
 npx tsc --noEmit     # should be clean
-npm test             # jest — all green (232 tests as of the 1.5.2 close-focus zoom)
+npm test             # jest — all green (251 tests as of 1.5.3, return visits)
 ```
 
 ## 2. Smoke test (do this BEFORE the release build)
